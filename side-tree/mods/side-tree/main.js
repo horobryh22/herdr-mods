@@ -18,8 +18,9 @@ export default class SheetSide extends View {
       // ours: ages come from AgentInfo.since; repaint them now and then.
       if (persist) cx.timer.every(30000, cx => { if (window()?.visible) cx.notify(); });
       this.scroll = ScrollHandle.new();
-      // ours: only this copy listens, so a command runs once (top and foot are copies of this mod too).
-      if (persist) cx.spawn(async (cx) => {
+      // ours: only the layout's spaces copy (part named) listens and keeps the Dock badge, so each happens once.
+      if (persist && options?.part === "spaces") cx.timer.every(5000, () => this.updateBadge());
+      if (persist && options?.part === "spaces") cx.spawn(async (cx) => {
         for (;;) {
           const command = await nextCommand();
           if (command === "next-blocked") this.nextBlocked();
@@ -111,7 +112,6 @@ export default class SheetSide extends View {
   }
 
   spaceList(t, narrow, mac, width) {
-    this.updateBadge(); // ours
     const searchRow = mac && !narrow && !window()?.fullscreen;
     const allSpaces = spaces();
     const spaceRows = this.spaces.rows(t, narrow, allSpaces);

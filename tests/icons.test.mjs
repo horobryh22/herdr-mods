@@ -34,7 +34,7 @@ test("icon candidates are plain relative paths in a known image format", () => {
   assert.equal(ICON_FILES[0], ".idea/icon.svg");
 });
 
-import { prsByBranch, checksOf, isGitHub } from "../side-tree/mods/side-tree/tree.js";
+import { prsByBranch, checksOf, isGitHub, githubRepo } from "../side-tree/mods/side-tree/tree.js";
 
 test("PRs map to their branch, newest first, with a state kind", () => {
   const m = prsByBranch([
@@ -61,4 +61,19 @@ test("only github.com remotes count", () => {
   assert.equal(isGitHub("ssh://git@github.com/a/b"), true);
   assert.equal(isGitHub("https://stash.example.com/scm/a/b.git"), false);
   assert.equal(isGitHub("https://github.com.evil.io/a"), false);
+});
+
+test("PRs from another owner's branch of the same name are left out", () => {
+  const m = prsByBranch([
+    { number: 3, state: "OPEN", headRefName: "fix", headRepositoryOwner: { login: "stranger" }, url: "u3" },
+    { number: 2, state: "OPEN", headRefName: "fix", headRepositoryOwner: { login: "Acme" }, url: "u2" },
+  ], "acme");
+  assert.equal(m.get("fix").number, 2);
+});
+
+test("github remotes give owner/name", () => {
+  assert.equal(githubRepo("https://github.com/acme/shop.git"), "acme/shop");
+  assert.equal(githubRepo("git@github.com:acme/shop"), "acme/shop");
+  assert.equal(githubRepo("https://token@github.com/acme/my.repo.git\n"), "acme/my.repo");
+  assert.equal(githubRepo("https://gitlab.com/acme/shop"), null);
 });

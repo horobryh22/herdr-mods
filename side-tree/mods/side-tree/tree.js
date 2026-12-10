@@ -157,7 +157,7 @@ export function holdOrder(rows, previous) {
   let last;
   const keyed = rows.map((r, i) => {
     // A new worktree stays under the row it follows (its repo), not at the end.
-    const k = at.get(r.w.id) ?? (r.tree && last !== undefined ? last + 0.5 : Infinity);
+    const k = at.get(r.w.id) ?? (r.tree && last !== undefined ? last + 1e-3 : Infinity);
     last = k;
     return { r, i, k };
   });
@@ -186,7 +186,7 @@ export function stateCounts(items) {
 }
 
 // Pull requests (layout option pull_requests): the newest PR for a branch, from `gh pr list --json`.
-export const PR_FIELDS = "number,state,isDraft,headRefName,url,title,statusCheckRollup";
+export const PR_FIELDS = "number,state,isDraft,headRefName,headRepositoryOwner,url,title,statusCheckRollup";
 const FAILED = new Set(["FAILURE", "TIMED_OUT", "CANCELLED", "ACTION_REQUIRED", "STARTUP_FAILURE", "ERROR"]);
 const RUNNING = new Set(["IN_PROGRESS", "QUEUED", "PENDING", "WAITING", "REQUESTED", "EXPECTED"]);
 export function checksOf(rollup) {
@@ -196,10 +196,12 @@ export function checksOf(rollup) {
   return states.length ? "passing" : null;
 }
 // branch -> { number, kind: open | draft | failing | merged | closed, checks, url, title }; the list comes newest first.
-export function prsByBranch(list) {
+// Only PRs from branches of `owner` (the origin's owner): a fork's "fix" or "patch-1" is someone else's branch.
+export function prsByBranch(list, owner = null) {
   const out = new Map();
   for (const p of list ?? []) {
     if (!p?.headRefName || out.has(p.headRefName)) continue;
+    if (owner && String(p.headRepositoryOwner?.login ?? "").toLowerCase() !== owner.toLowerCase()) continue;
     const checks = checksOf(p.statusCheckRollup);
     const kind = p.state === "MERGED" ? "merged" : p.state === "CLOSED" ? "closed"
       : p.isDraft ? "draft" : checks === "failing" ? "failing" : "open";
@@ -207,5 +209,9 @@ export function prsByBranch(list) {
   }
   return out;
 }
-// A GitHub remote URL (https or ssh): only these get PR lookups.
-export const isGitHub = (url) => /^(https:\/\/|ssh:\/\/git@|git@)github\.com[/:]/.test(String(url ?? "").trim());
+// A GitHub remote URL (https or ssh) as "owner/name", else null: only these get PR lookups.
+export function githubRepo(url) {
+  const m = /^(?:https:\/\/(?:[^@/]+@)?|ssh:\/\/git@|git@)github\.com[/:]([\w.-]+)\/([\w.-]+?)(?:\.git)?\/?$/.exec(String(url ?? "").trim());
+  return m ? `${m[1]}/${m[2]}` : null;
+}
+export const isGitHub = (url) => githubRepo(url) !== null;

@@ -7,7 +7,7 @@ import { div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { spaces, machines, panes, run, openOverlay, exec, hc, shared, setShared, watchFolder, window, checking, layoutOptions, appHome } from "herdr";
 import { treeContext, treeGroup, primaryChip, isPrimary, foldedMark, branchLine, foldToggle, spaceStates, prBadge, spaceCard, withCard } from "./tree-rows.js"; // ours
-import { branchOf, ICON_FILES, ORDERS, orderGroups, holdOrder, PR_FIELDS, prsByBranch, isGitHub } from "./tree.js"; // ours
+import { branchOf, ICON_FILES, ORDERS, orderGroups, holdOrder, PR_FIELDS, prsByBranch, githubRepo } from "./tree.js"; // ours
 
 // Where a space is now: its first terminal's live folder, else where it was made.
 // `ps`: panes(), read once by the caller (each read copies every pane).
@@ -192,14 +192,21 @@ export class SpaceList {
         const cwd = common.endsWith("/.git") ? common.slice(0, -5) : common;
         const entry = this.prs[repo] = { ...this.prs[repo], at: Date.now(), failed: false };
         try {
+          // Your branches live on origin; their PRs on upstream when you work from a fork, else on origin.
           if (entry.github === undefined) {
-            const origin = await exec("git", ["remote", "get-url", "origin"], { cwd });
-            entry.github = origin.code === 0 && isGitHub(origin.stdout);
+            const [origin, upstream] = await Promise.all(["origin", "upstream"].map((r) => exec("git", ["remote", "get-url", r], { cwd })));
+            entry.owner = origin.code === 0 ? githubRepo(origin.stdout)?.split("/")[0] ?? null : null;
+            entry.github = entry.owner ? (upstream.code === 0 && githubRepo(upstream.stdout)) || githubRepo(origin.stdout) : null;
           }
           if (!entry.github) continue;
-          const r = await exec("gh", ["pr", "list", "--state", "all", "--limit", "40", "--json", PR_FIELDS], { cwd, timeout: 20000 });
-          if (r.code !== 0) { entry.failed = true; continue; }
-          entry.branches = prsByBranch(JSON.parse(r.stdout));
+          // Open PRs, then recent merged and closed ones; the origin repo named, so gh doesn't pick another remote.
+          const list = async (state, limit) => {
+            const r = await exec("gh", ["pr", "list", "--repo", entry.github, "--state", state, "--limit", String(limit), "--json", PR_FIELDS], { cwd, timeout: 20000 });
+            if (r.code !== 0) throw new Error(r.stderr);
+            return JSON.parse(r.stdout);
+          };
+          const open = await list("open", 100), merged = await list("merged", 20), closed = await list("closed", 10);
+          entry.branches = prsByBranch([...open, ...merged, ...closed], entry.owner);
         } catch { entry.failed = true; }
       }
       this.prsBusy = false;
@@ -641,9 +648,10 @@ export class SpaceList {
           .when(fromIndex < i, line => line.bottom(0))
           .when(fromIndex > i, line => line.top(0)),
       ))
-      .on_mouse_down("left", () => {
+      .on_mouse_down("left", (_e, cx) => {
         this.pressed = w.id;
         this.over = w.id;
+        if (this.cardFor) { this.cardFor = null; cx.notify(); } // ours: no card over a drag
       })
       // ours: with the tree the drop target is the whole group (treeGroup applies dropZone).
       .when(!ctx, (el) => this.dropZone(el, w, sp))
@@ -667,9 +675,9 @@ export class SpaceList {
     // ours: a card with the space's details while the pointer rests on its row (not while dragging).
     if (!ctx || this.pressed !== null) return el;
     const hovered = this.cardFor === w.id;
+    // Set on enter only: clearing it on leave would empty the card as the pointer crosses onto it.
     return withCard(el.on_hover((on, cx) => {
-      if (on) this.cardFor = w.id; else if (this.cardFor === w.id) this.cardFor = null;
-      cx.notify();
+      if (on && this.cardFor !== w.id) { this.cardFor = w.id; cx.notify(); }
     }), w.id, hovered ? spaceCard(t, w, g, this.prFor(g), ctx) : null);
   }
 
