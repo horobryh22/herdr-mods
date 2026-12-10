@@ -97,13 +97,13 @@ const PR_SAYS = { open: "open", failing: "checks failing", draft: "draft", merge
 export function prBadge(t, pr) {
   const color = t[PR_TONE[pr.kind]] ?? t.dim;
   const checks = pr.kind === "open" && pr.checks ? ` · checks ${pr.checks}` : "";
-  return h_flex().id(`tree-pr-${pr.number}`).flex_none().h(16).px(5).gap(3).rounded(4).items_center()
+  return h_flex().id(`tree-pr-${pr.number}`).flex_none().h(16).px(5).mr(2).gap(3).rounded(4).items_center()
     .text_size(10.5).font_medium().text_color(color).bg(tint(color, "1f", t.hover)).cursor_pointer()
     .hover((s) => s.bg(tint(color, "38", t.hover)))
     .tooltip(`#${pr.number} ${pr.title} (${PR_SAYS[pr.kind]}${checks})`)
     .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
     .on_click((_e, cx) => { cx.stop_propagation(); cx.open_url(pr.url); })
-    .child(svg("mods/side-tree/icons/git-pull-request.svg").size(10))
+    .child(svg(`mods/side-tree/icons/${pr.kind === "merged" ? "git-merge" : "git-pull-request"}.svg`).size(10))
     .child(`${pr.number}${pr.kind === "failing" ? " ✕" : ""}`);
 }
 
@@ -166,7 +166,7 @@ export function projectIcon(t, ctx, g, size = 16) {
   const { fg, bg } = monogramColors(g.name, isDark(t));
   const letters = monogram(g.name);
   return h_flex().size(size).flex_none().rounded(4).bg(bg).items_center().justify_center()
-    .text_size(letters.length > 1 ? size * 0.5 : size * 0.6).font_bold().text_color(fg).child(letters);
+    .text_size(letters.length > 1 ? size * 0.53 : size * 0.62).font_bold().text_color(fg).child(letters);
 }
 
 const repoHeading = (t, ctx, g) => h_flex().h(24).mt(6).mb(1).px(8).gap(8).flex_none().items_center()
@@ -265,7 +265,7 @@ export function treeGroup(t, r, spaceRow, ctx) {
     : body.p(3).border_1().border_color("#00000000"); // same box either way: rows don't shift
   return v_flex().id(`tree-space-${r.w.id}`).flex_none().relative()
     // Moved up by the status order because an agent in it needs you: a thin bar says why.
-    .when(Boolean(ctx.raised?.has(r.w.id)), (el) => el.child(div().absolute().left(-5).top(ctx.heads.has(r.w.id) ? 10 : 6).bottom(6).w(2).rounded(1).bg(t.blocked)))
+    .when(Boolean(ctx.raised?.has(r.w.id)), (el) => el.child(div().absolute().left(-6).top(ctx.heads.has(r.w.id) ? 10 : 6).bottom(6).w(3).rounded(2).bg(t.blocked)))
     .when(ctx.heads.has(r.w.id), (el) => el.child(repoHeading(t, ctx, r.g)))
     .child(framed.my(1).when(ctx.stale.has(r.w.id), (el) => el.opacity(0.5)));
 }

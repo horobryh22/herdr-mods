@@ -120,7 +120,7 @@ const hex = (h, s, l) => {
 export function monogramColors(name, dark) {
   const h = hue(name);
   return dark
-    ? { fg: hex(h, 0.75, 0.76), bg: `${hex(h, 0.6, 0.55)}40` }
+    ? { fg: hex(h, 0.8, 0.8), bg: `${hex(h, 0.6, 0.55)}52` }
     : { fg: hex(h, 0.65, 0.36), bg: `${hex(h, 0.6, 0.5)}24` };
 }
 

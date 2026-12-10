@@ -171,7 +171,7 @@ export default class SheetSide extends View {
     const next = ORDERS[(ORDERS.indexOf(mode) + 1) % ORDERS.length];
     return this.button(t, "sheet-space-order", "arrow-down-wide-narrow", `Order: ${names[mode]} (click: ${names[next]})`,
       (_e, cx) => { setShared("spaces.order", next); cx.notify(); })
-      .when(mode !== "manual", el => el.text_color(t.foreground).bg(t.hover));
+      .when(mode !== "manual", el => el.text_color(t.accent).bg(`${String(t.accent).slice(0, 7)}26`));
   }
 
   agentList(t, narrow) {
