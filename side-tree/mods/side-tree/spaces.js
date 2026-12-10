@@ -5,9 +5,9 @@
 
 import { div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { spaces, machines, panes, run, openOverlay, exec, hc, shared, setShared, watchFolder, window, checking, layoutOptions } from "herdr";
+import { spaces, machines, panes, run, openOverlay, exec, hc, shared, setShared, watchFolder, window, checking, layoutOptions, appHome } from "herdr";
 import { treeContext, treeGroup, primaryChip, isPrimary, foldedMark, branchLine, foldToggle } from "./tree-rows.js"; // ours
-import { branchOf } from "./tree.js"; // ours
+import { branchOf, ICON_FILES } from "./tree.js"; // ours
 
 // Where a space is now: its first terminal's live folder, else where it was made.
 // `ps`: panes(), read once by the caller (each read copies every pane).
@@ -40,7 +40,7 @@ const railCell = (el) => h_flex().flex_none().justify_center().child(el);
 const base = (path) => path.replace(/\/+$/, "").split("/").pop();
 // A repo's name from its git folder: the folder holding .git, a bare repo's own
 // name, or the folder holding a hidden bare repo (<project>/.bare).
-const repoName = (common) => {
+export const repoName = (common) => {
   if (common.endsWith("/.git")) return base(common.slice(0, -5));
   const own = base(common);
   return own === ".bare" ? base(common.slice(0, -own.length - 1)) : own.replace(/\.git$/, "");
@@ -100,6 +100,29 @@ function tone(t, status) {
   return t[status] ?? t.unknown;
 }
 
+// ours: project icons. Copies the first file found into <app home>/cache/side-tree/icons under a name made of
+// its checksum and size (a changed logo gets a new name, so it is drawn fresh), and prints that name.
+// .ico goes through macOS sips to PNG; files over 512 KB are skipped.
+export const ICON_DIR = "cache/side-tree/icons";
+const COPY_ICON = `dir=$1; shift; mkdir -p "$dir" || exit 1
+for f; do
+  [ -f "$f" ] || continue
+  size=$(wc -c < "$f" | tr -d ' '); [ "$size" -le 524288 ] || continue
+  sum=$(cksum < "$f" | cut -d' ' -f1); ext=\${f##*.}
+  case $ext in
+    ico) out="$dir/$sum-$size.png"; [ -f "$out" ] || sips -s format png "$f" --out "$out" >/dev/null 2>&1 || continue ;;
+    svg|png|jpg|jpeg|webp) out="$dir/$sum-$size.$ext"; [ -f "$out" ] || cp "$f" "$out" || continue ;;
+    *) continue ;;
+  esac
+  printf %s "\${out##*/}"; exit 0
+done
+exit 1`;
+export async function copyIcon(files, cwd) {
+  const r = await exec("sh", ["-c", COPY_ICON, "sh", `${appHome()}/${ICON_DIR}`, ...files], { cwd });
+  return r.code === 0 && r.stdout ? `${ICON_DIR}/${r.stdout}` : null;
+}
+export const iconMode = () => layoutOptions().project_icons ?? "auto";
+
 export async function coreMachines() {
   const result = await hc(["machine", "ls", "--json"]);
   return result.code === 0 ? (JSON.parse(result.stdout).machines ?? []).filter(m => !m.temporary) : null;
@@ -116,6 +139,7 @@ export class SpaceList {
     this.ready = {}; // machine -> its layout was readable at the last look
     this.at = {}; // space -> its location key at the last look
     this.watching = new Map(); // local repos' pending folder watches
+    this.icons = {}; // ours: repo -> its logo in the icon cache, null: none found (looked once per run)
     // Spaces made while this runs wait (at most a moment) for their git, so a
     // worktree appears under its repo instead of jumping there.
     this.shown = new Set(spaces().map((s) => s.id));
@@ -319,9 +343,15 @@ export class SpaceList {
       );
       const name = repoName(repo);
       const [ahead, behind] = counts.code === 0 ? counts.stdout.trim().split(/\s+/).map(Number) : [0, 0];
-      const info = { name, branch: branch.code === 0 ? branch.stdout.trim().replace(/^refs\/heads\//, "") : "(detached)", ahead, behind, repo: JSON.stringify([on, repo]), linked: repo !== `${top}/.git` };
+      const info = { name, branch: branch.code === 0 ? branch.stdout.trim().replace(/^refs\/heads\//, "") : "(detached)", ahead, behind, repo: JSON.stringify([on, repo]), linked: repo !== `${top}/.git`, top };
       this.git[key] = info;
       if (!on) this.watch(repo, cx);
+      // ours: a logo from the repo's files, this computer only (files elsewhere would need copying over).
+      if (!on && iconMode() === "auto" && !(info.repo in this.icons)) {
+        this.icons[info.repo] = null;
+        // The main checkout's files (a worktree may be on an old branch); a bare repo's: this checkout.
+        this.icons[info.repo] = await copyIcon(ICON_FILES, repo.endsWith("/.git") ? repo.slice(0, -5) : top).catch(() => null);
+      }
     } catch {
       // Couldn't ask (the machine is away): keep what it showed, look again later.
       this.git[key] ??= null;
@@ -352,7 +382,7 @@ export class SpaceList {
   }
 
   menu(w) {
-    openOverlay({ mod: "side-tree", kind: "popup", width: 216, height: 260, props: { menu: "space", space: w.id } });
+    openOverlay({ mod: "side-tree", kind: "popup", width: 216, height: 320, props: { menu: "space", space: w.id } });
   }
 
   orderingDue(now, ms) {
@@ -415,7 +445,7 @@ export class SpaceList {
     const fromIndex = this.pressed === null ? -1 : sp.findIndex(s => s.id === this.pressed);
     // ours: tree when open (agents under their space); the rail stays shipped.
     const visible = rows.filter(r => !this.folded.has(r.w.machine ?? null)); // ours: agent.next skips folded machines
-    const ctx = collapsed ? treeContext(visible, [], sp, true) : treeContext(visible, panes(), sp);
+    const ctx = collapsed ? treeContext(visible, [], sp, true) : treeContext(visible, panes(), sp, false, this.icons); // ours: icons
     const draw = r => {
       const fill = markFill(t, colors[r.w.id]);
       if (collapsed) return this.compact(r, t, fill);

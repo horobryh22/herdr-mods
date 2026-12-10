@@ -2,13 +2,13 @@
 
 import { div, svg, image } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { agents, terminals, focused, run, setAgentOrder, layoutOptions, spaces } from "herdr";
+import { agents, terminals, focused, run, setAgentOrder, layoutOptions, spaces, shared } from "herdr";
 import { age, appIcon, mark, labelsFor } from "./agents.js";
-import { BREATH, agentTree, repoHeads, reposWithWorktrees, repoKey, topStatus, urgency } from "./tree.js";
+import { BREATH, agentTree, repoHeads, reposWithWorktrees, repoKey, topStatus, urgency, monogram, monogramColors } from "./tree.js";
 
 // Everything the rows need, read once per render of the list. Runs in the rail too,
 // so agent.next / agent.prev always follow the order the tree shows.
-export function treeContext(rows, ps, sp, collapsed = false) {
+export function treeContext(rows, ps, sp, collapsed = false, icons = {}) {
   const list = agents();
   const { bySpace, listed } = agentTree(list, terminals());
   const folded = foldedSpaces();
@@ -22,6 +22,7 @@ export function treeContext(rows, ps, sp, collapsed = false) {
     trees: reposWithWorktrees(rows),
     foldHelpers: layoutOptions().helpers === "folded",
     folded,
+    icons, picked: shared("repo.icons") ?? {}, iconMode: layoutOptions().project_icons ?? "auto",
   };
 }
 
@@ -65,8 +66,28 @@ export const foldedMark = (t, ctx, rows) => {
 export const primaryChip = (t) => div().flex_none().px(5).h(16).rounded(4).border_1().border_color(t.border)
   .text_size(10).text_color(t.dim).flex().items_center().child("primary");
 
-const repoHeading = (t, name) => h_flex().h(22).mt(6).mb(2).px(8).flex_none().items_center()
-  .text_size(11.5).font_medium().text_color(t.dim).child(div().flex_1().min_w(0).truncate().child(name));
+// The sidebar is dark when its background is: monogram colors follow.
+const isDark = (t) => {
+  const c = String(t.chrome ?? t.background ?? "#000000");
+  if (!/^#[0-9a-f]{6}/i.test(c)) return true;
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
+  return 0.299 * r + 0.587 * g + 0.114 * b < 140;
+};
+
+// A project's mark: the picked image, else the repo's logo, else letters on a tint of the name's hue.
+export function projectIcon(t, ctx, g, size = 16) {
+  const path = ctx.iconMode === "off" ? null : ctx.picked[g.repo] ?? (ctx.iconMode === "auto" ? ctx.icons[g.repo] : null);
+  if (path) return div().size(size).flex_none().rounded(4).overflow_hidden().child(image(path).size(size));
+  const { fg, bg } = monogramColors(g.name, isDark(t));
+  const letters = monogram(g.name);
+  return h_flex().size(size).flex_none().rounded(4).bg(bg).items_center().justify_center()
+    .text_size(letters.length > 1 ? size * 0.5 : size * 0.6).font_bold().text_color(fg).child(letters);
+}
+
+const repoHeading = (t, ctx, g) => h_flex().h(24).mt(6).mb(1).px(8).gap(8).flex_none().items_center()
+  .text_size(ctx.iconMode === "off" ? 11.5 : 12).font_medium().text_color(ctx.iconMode === "off" ? t.dim : t.muted)
+  .when(ctx.iconMode !== "off", (el) => el.child(projectIcon(t, ctx, g)))
+  .child(div().flex_1().min_w(0).truncate().child(g.name));
 
 export const branchLine = (t, text, indent) => h_flex().h(16).pl(indent).pr(8).gap(5).flex_none().items_center()
   .text_size(11.5).text_color(t.dim)
@@ -155,6 +176,6 @@ export function treeGroup(t, r, spaceRow, ctx) {
     ? body.p(3).rounded(9).border_1().border_color(t.border)
     : body.p(3).border_1().border_color("#00000000"); // same box either way: rows don't shift
   return v_flex().id(`tree-space-${r.w.id}`).flex_none()
-    .when(ctx.heads.has(r.w.id), (el) => el.child(repoHeading(t, r.g.name)))
+    .when(ctx.heads.has(r.w.id), (el) => el.child(repoHeading(t, ctx, r.g)))
     .child(framed.my(1));
 }

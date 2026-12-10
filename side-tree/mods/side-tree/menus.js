@@ -1,7 +1,7 @@
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex, ScrollHandle } from "gpui-base";
-import { closeOverlay, exec, keys, machines, openOverlay, panes, props, run, setShared, shared, spaces, window } from "herdr";
-import { coreMachines, DEFAULT_COLOR, PALETTE, markFill, place } from "./spaces.js";
+import { closeOverlay, exec, keys, machines, openOverlay, panes, pickFiles, props, run, setShared, shared, spaces, window } from "herdr";
+import { coreMachines, DEFAULT_COLOR, PALETTE, markFill, place, copyIcon, iconMode } from "./spaces.js";
 
 export function formatShortcut(keys, mac) {
   const labels = mac
@@ -80,6 +80,7 @@ export class SidebarMenu {
         ]);
         if (top.code === 0 && common.code === 0) {
           this.git = common.stdout.replace(/\n$/, "") === `${top.stdout.replace(/\n$/, "")}/.git` ? "main" : "linked";
+          this.repo = JSON.stringify([on ?? null, common.stdout.replace(/\n$/, "")]); // ours: key of repo.icons
           cx.notify();
         }
       } catch {}
@@ -126,8 +127,27 @@ export class SidebarMenu {
       ...(this.git ? [worktree("New worktree", "new"), worktree("Open worktree", "open")] : []),
       ...(this.git === "linked" ? [worktree("Remove worktree", "remove")] : []),
       { label: "Color", icon: "circle-check", action: () => { this.colors = !this.colors; this.colorAt = -1; } },
+      // ours: a picked image for the repo's heading (this computer's files), kept in repo.icons.
+      ...(this.repo && iconMode() !== "off" ? [{ label: "Project icon…", icon: "image", action: () => this.pickIcon() }] : []),
+      ...(this.repo && shared("repo.icons")?.[this.repo] ? [{ label: "Reset project icon", icon: "rotate-ccw", action: () => this.setIcon(null) }] : []),
       { ...command("Close", "x", "space.close"), separated: true },
     ];
+  }
+
+  pickIcon() {
+    const repo = this.repo;
+    closeOverlay(props().overlay);
+    pickFiles({ prompt: "Use as icon" }).then(async (files) => {
+      const path = files?.[0] && await copyIcon([files[0]], "/");
+      if (path) this.setIcon(path, repo);
+    }).catch(() => {});
+  }
+
+  setIcon(path, repo = this.repo) {
+    const icons = { ...(shared("repo.icons") ?? {}) };
+    if (path) icons[repo] = path; else delete icons[repo];
+    setShared("repo.icons", icons);
+    closeOverlay(props().overlay);
   }
 
   chooseColor(token) {

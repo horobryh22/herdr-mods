@@ -205,6 +205,26 @@
           "label": "Folded"
         }
       ]
+    },
+    "project_icons": {
+      "kind": "choice",
+      "label": "Project icons",
+      "description": "The mark before a repo's name in the sidebar: its logo when the repo has one (favicon, logo or .idea/icon file), else letters in a color from its name. A picked icon (space menu) wins in both.",
+      "default": "auto",
+      "choices": [
+        {
+          "value": "auto",
+          "label": "Logo or letters"
+        },
+        {
+          "value": "letters",
+          "label": "Letters"
+        },
+        {
+          "value": "off",
+          "label": "Off"
+        }
+      ]
     }
   },
   "preview": "mods/sheet-tabs/preview.svg",

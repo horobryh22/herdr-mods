@@ -75,3 +75,51 @@ export function branchOf(r) {
   const label = name.replace(/^\p{Extended_Pictographic}\uFE0F?\s*/u, "");
   return b.toLowerCase() === name || b.toLowerCase() === label ? null : b;
 }
+
+// Project icons: a picked image, else the repo's own logo, else a monogram in a color hashed from the name.
+// Files looked for in a repo's top folder, first found wins (no globs: the list is the whole search).
+export const ICON_FILES = [
+  ".idea/icon.svg", ".idea/icon.png",
+  "public/favicon.svg", "public/logo.svg", "public/icon.svg", "public/favicon.png", "public/logo.png",
+  "public/apple-touch-icon.png", "public/favicon.ico",
+  "app/icon.svg", "app/icon.png", "src/app/icon.svg", "src/app/icon.png", "app/favicon.ico", "src/app/favicon.ico",
+  "static/favicon.svg", "static/favicon.png", "static/favicon.ico",
+  "assets/logo.svg", "assets/logo.png", "assets/icon.svg", "assets/icon.png",
+  "docs/logo.svg", "docs/logo.png", ".github/logo.svg", ".github/logo.png",
+  "logo.svg", "logo.png", "icon.svg", "icon.png", "favicon.svg", "favicon.png", "favicon.ico",
+];
+
+// One or two letters: the first letters of the first two words (kebab, snake, dots, spaces, camelCase).
+export function monogram(name) {
+  const words = String(name ?? "").replace(/^\p{Extended_Pictographic}️?\s*/u, "")
+    .replace(/([a-z])([A-Z])/g, "$1 $2").split(/[\s\-_.]+/).filter((w) => /[\p{L}\p{N}]/u.test(w));
+  const first = (w) => [...w].find((c) => /[\p{L}\p{N}]/u.test(c)) ?? "";
+  return (words.slice(0, 2).map(first).join("") || "?").toUpperCase();
+}
+
+// FNV-1a: the same name gets the same hue on every machine and every run.
+export function hue(name) {
+  let h = 0x811c9dc5;
+  for (const c of String(name ?? "")) {
+    h ^= c.codePointAt(0);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return h % 360;
+}
+
+const hex = (h, s, l) => {
+  const f = (n) => {
+    const k = (n + h / 30) % 12;
+    const c = l - s * Math.min(l, 1 - l) * Math.max(-1, Math.min(k - 3, 9 - k, 1));
+    return Math.round(c * 255).toString(16).padStart(2, "0");
+  };
+  return `#${f(0)}${f(8)}${f(4)}`;
+};
+
+// Letter and tile colors for a dark or light sidebar: a soft tile in the hue, the letters stronger.
+export function monogramColors(name, dark) {
+  const h = hue(name);
+  return dark
+    ? { fg: hex(h, 0.75, 0.76), bg: `${hex(h, 0.6, 0.55)}40` }
+    : { fg: hex(h, 0.65, 0.36), bg: `${hex(h, 0.6, 0.5)}24` };
+}
