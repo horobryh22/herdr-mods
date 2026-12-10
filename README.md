@@ -36,6 +36,14 @@ scripts/upstream.sh  # what changed in the shipped Herdr mods our clones come fr
 
 Rules for agents working here: `AGENTS.md`.
 
+## Contributing
+
+New mods, layouts and fixes are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md), or [propose an idea](https://github.com/horobryh22/herdr-mods/issues/new?template=proposal.yml) first.
+
+## Security
+
+Mods run inside Herdr with your rights. Read an item's `RECIPE.md` and code before you install it. Report vulnerabilities privately: [SECURITY.md](SECURITY.md).
+
 ## License
 
 Apache-2.0. Parts are derived from Herdr's shipped mods; see `NOTICE`.
