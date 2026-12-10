@@ -1,8 +1,8 @@
-# side-tree
+# Side Tree
 
-One sidebar instead of two lists: machine, then repo, then each worktree (space), then the agents working in it, then the sub-agents they started. A repo heading opens each repo, its worktrees sit under the main checkout, each space shows its branch on a second line, and every agent is a small status-tinted tile with its program icon right under the space it runs in. The separate Agents list is gone; `agent.next` and `agent.prev` walk the tree in the order you see it. It is a clone of Herdr's shipped `sheet-side` sidebar (0.1.21) and comes with a layout, `side-tree`, cloned from the shipped `main` layout.
+One sidebar instead of two lists: machine, repo, worktree, then the agents working in each worktree and the sub-agents they started, as a single scrolling tree. Agents are small status-colored tiles with their program icon; the active worktree is framed. A clone of Herdr's shipped sheet-side sidebar (0.1.21) with a layout cloned from main.
 
-![side-tree](preview.png)
+![Side Tree](preview.png)
 
 ## What you see
 

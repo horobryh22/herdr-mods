@@ -1,0 +1,44 @@
+name: Bug report
+description: Something in a mod or layout here doesn't work as it should.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: This repository is public. Check that what you paste or attach shows nothing private.
+  - type: dropdown
+    id: item
+    attributes:
+      label: Item
+      options:
+        - side-tree
+        - Installing or updating
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens
+      description: What you did, step by step, and what you saw. Say whether it happens every time.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+  - type: input
+    id: herdr
+    attributes:
+      label: Herdr version
+      description: Output of `herdr-app --version`.
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: OS
+      placeholder: macOS 15.5
+  - type: textarea
+    id: status
+    attributes:
+      label: Screenshot or `herdr-app status`
+      description: Optional. A screenshot, or the `errors` part of `herdr-app status`.

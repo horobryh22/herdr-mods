@@ -2,6 +2,8 @@
 
 Mods and layouts for the [Herdr](https://herdr.dev) desktop app. Each folder is one gallery item, laid out like a Herdr home (`mods/<name>/`, `layouts/<name>.json`) with its `RECIPE.md` and `preview.png`.
 
+![Side Tree: one sidebar tree of machines, repos, worktrees and agents](side-tree/preview.png)
+
 | Item | What |
 |---|---|
 | [`side-tree`](side-tree) | Layout with a sidebar that shows one tree: machine > repo > worktree > agents > sub-agents |
@@ -10,7 +12,17 @@ Requires Herdr 0.1.21 or newer.
 
 ## Install
 
-Ask the agent in your Herdr window: "Add the layout from github.com/horobryh22/herdr-mods/tree/main/side-tree". Or by hand: copy `side-tree/mods/side-tree` into `~/.config/herdr-app/mods/` and `side-tree/layouts/side-tree.json` into `~/.config/herdr-app/layouts/`, then `herdr-app do layout.switch --name side-tree` (`--name main` goes back).
+Tell the agent in your Herdr window:
+
+```
+Read ~/.config/herdr-app/AGENTS.md, then add this layout: https://github.com/horobryh22/herdr-mods/tree/main/side-tree
+```
+
+By hand: copy `side-tree/mods/side-tree` into `~/.config/herdr-app/mods/` and `side-tree/layouts/side-tree.json` into `~/.config/herdr-app/layouts/`, then `herdr-app do layout.switch --name side-tree` (`--name main` goes back).
+
+## Uninstall
+
+`herdr-app do layout.switch --name main`, then delete `~/.config/herdr-app/mods/side-tree` and `~/.config/herdr-app/layouts/side-tree.json`.
 
 ## Develop
 
