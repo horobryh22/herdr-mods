@@ -35,3 +35,29 @@ test("holding keeps the last drawn order and puts new rows last", () => {
   const now = [{ w: { id: "x" } }, { w: { id: "a" } }, { w: { id: "b" } }];
   assert.deepEqual(ids(holdOrder(now, ["b", "a"])), ["b", "a", "x"]);
 });
+
+import { isStale, waitingLong, stateCounts, STALE_MS, WAITING_MS } from "../side-tree/mods/side-tree/tree.js";
+
+test("a space fades after a day without changes, unless shown or busy", () => {
+  const now = 10 * STALE_MS;
+  const old = now - STALE_MS - 1;
+  const space = (extra) => ({ active: false, tabs: [{ changed_at: old }], ...extra });
+  assert.equal(isStale(space(), [old], old, now), true);
+  assert.equal(isStale(space(), [now - 1000], old, now), false);
+  assert.equal(isStale(space({ tabs: [{ changed_at: null }] }), [], now - 1000, now), false);
+  assert.equal(isStale(space({ active: true }), [old], old, now), false);
+  assert.equal(isStale(space(), [old], old, now, true), false);
+  assert.equal(isStale({ active: false, tabs: [] }, [], undefined, now), false);
+});
+
+test("a blocked agent gets loud after waiting a while", () => {
+  assert.equal(waitingLong("blocked", 0, WAITING_MS + 1), true);
+  assert.equal(waitingLong("blocked", 0, WAITING_MS - 1), false);
+  assert.equal(waitingLong("working", 0, WAITING_MS + 1), false);
+  assert.equal(waitingLong("blocked", null, WAITING_MS + 1), false);
+});
+
+test("state counts put unknown states with idle", () => {
+  assert.deepEqual(stateCounts([{ state: "blocked" }, { state: "working" }, { state: "working" }, { state: null }]),
+    { blocked: 1, done: 0, working: 2, idle: 1 });
+});

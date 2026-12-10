@@ -4,7 +4,7 @@ import { div, svg, image } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { agents, terminals, focused, run, setAgentOrder, layoutOptions, spaces, shared } from "herdr";
 import { age, appIcon, mark, labelsFor } from "./agents.js";
-import { BREATH, agentTree, repoHeads, reposWithWorktrees, repoKey, topStatus, urgency, monogram, monogramColors } from "./tree.js";
+import { BREATH, agentTree, repoHeads, reposWithWorktrees, repoKey, topStatus, urgency, monogram, monogramColors, isStale, waitingLong, stateCounts } from "./tree.js";
 
 // Everything the rows need, read once per render of the list. Runs in the rail too,
 // so agent.next / agent.prev always follow the order the tree shows.
@@ -23,6 +23,7 @@ export function treeContext(rows, ps, sp, collapsed = false, icons = {}) {
     foldHelpers: layoutOptions().helpers === "folded",
     folded,
     icons, picked: shared("repo.icons") ?? {}, iconMode: layoutOptions().project_icons ?? "auto",
+    stale: staleSpaces(sp, list, bySpace),
   };
 }
 
@@ -30,6 +31,25 @@ export function treeContext(rows, ps, sp, collapsed = false, icons = {}) {
 export function spaceStates() {
   const { bySpace } = agentTree(agents(), terminals());
   return new Map([...bySpace].map(([id, items]) => [id, topStatus(items.map((i) => i.state))]));
+}
+
+// Spaces drawn faded (layout option fade_idle). First sightings are kept per viewer, written
+// only when a new space shows up.
+function staleSpaces(sp, list, bySpace) {
+  if ((layoutOptions().fade_idle ?? "on") === "off") return new Set();
+  let seen;
+  try { seen = JSON.parse(localStorage.getItem("tree.seen") ?? "{}") ?? {}; } catch { seen = {}; }
+  const now = Date.now();
+  const live = new Set(sp.map((s) => s.id));
+  const fresh = sp.some((s) => !(s.id in seen)) || Object.keys(seen).some((id) => !live.has(id));
+  if (fresh) {
+    seen = Object.fromEntries(sp.map((s) => [s.id, seen[s.id] ?? now]));
+    try { localStorage.setItem("tree.seen", JSON.stringify(seen)); } catch {}
+  }
+  const times = new Map();
+  for (const a of list) if (a.since != null) times.set(a.space, [...(times.get(a.space) ?? []), a.since]);
+  const busy = new Set([...bySpace].filter(([, items]) => items.some((i) => i.state !== "idle")).map(([id]) => id));
+  return new Set(sp.filter((s) => isStale(s, times.get(s.id) ?? [], seen[s.id], now, busy.has(s.id))).map((s) => s.id));
 }
 
 // Spaces whose agents are folded away: a per-viewer choice, written only on click.
@@ -56,9 +76,18 @@ export function foldToggle(t, ctx, id) {
     .tooltip(folded ? "Show agents" : "Hide agents")
     .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
     .on_click((_e, cx) => { cx.stop_propagation(); toggleFold(id, cx); })
-    .when(folded && state && state !== "idle", (el) => el.child(mark(t, state, true)))
-    .when(folded, (el) => el.child(String(items.length)))
+    .when(folded, (el) => el.children(countPills(t, items)))
     .child(svg(`mods/side-tree/icons/chevron-${folded ? "right" : "down"}.svg`).size(11));
+}
+
+// A folded space's agents at a glance: a colored count per state that needs a look, else how many.
+const PILL = { blocked: "blocked", done: "done", working: "working" };
+function countPills(t, items) {
+  const counts = stateCounts(items);
+  const pills = Object.keys(PILL).filter((k) => counts[k] > 0).map((k) => h_flex().h(15).px(5).rounded(8).items_center()
+    .text_size(10.5).font_medium().text_color(t[k] ?? t.accent).bg(tint(t[k] ?? t.accent, "26", t.hover))
+    .tooltip(`${counts[k]} ${k}`).child(String(counts[k])));
+  return pills.length ? pills : [div().child(String(items.length))];
 }
 
 export const isPrimary = (ctx, r) => Boolean(ctx && r.g && !r.tree && !r.g.linked && ctx.trees.has(repoKey(r)));
@@ -120,12 +149,13 @@ function statusBadge(t, status) {
   return h_flex().absolute().right(-3).bottom(-3).size(11).rounded_full().bg(t.chrome).items_center().justify_center().child(inner);
 }
 
-export function agentTile(t, program, status) {
+export function agentTile(t, program, status, loud = false) {
   const key = STATUS_KEY[status];
   const b = statusBadge(t, status);
   return h_flex().relative().size(TILE).flex_none().rounded(7).items_center().justify_center()
     .bg(key ? tint(t[key] ?? t.accent, "33", t.hover) : t.hover)
-    .when(Boolean(key), (el) => el.border_1().border_color(tint(t[key] ?? t.accent, "4d", t.border)))
+    .when(Boolean(key) && !loud, (el) => el.border_1().border_color(tint(t[key] ?? t.accent, "4d", t.border)))
+    .when(loud, (el) => el.border_2().border_color(t.blocked ?? t.accent))
     .child(tileIcon(program, t))
     .when(Boolean(b), (el) => el.child(b));
 }
@@ -138,16 +168,18 @@ function agentTitle(a, entry) {
 function agentRow(t, item, ctx, indent) {
   const a = item.agent;
   const state = item.state ?? a.status;
+  const long = waitingLong(a.status, a.since, ctx.now); // ours: waiting on the person for a while
 
   return h_flex().id(`tree-agent-${a.address}`).h(32).pl(indent).pr(10).gap(6).rounded(7).flex_none().items_center()
     .when(a.focused, (el) => el.bg(t.selected)).hover((s) => s.bg(t.hover)).cursor_pointer()
     .tooltip([a.space_name, a.tab_name].filter(Boolean).join(" · "))
     .on_click(() => run("pane.focus", { pane: a.pane }))
-    .child(agentTile(t, a.program, state))
+    .child(agentTile(t, a.program, state, long))
     .when(state === "blocked", (el) => el.child(mark(t, "blocked", true)))
     .child(div().flex_1().min_w(0).truncate().text_size(12.5)
       .text_color(a.status === "idle" && !a.focused ? t.muted : t.foreground).child(agentTitle(a, ctx.labels.get(a.address))))
-    .child(div().w(30).flex_none().flex().justify_end().text_size(11).text_color(t.dim).child(a.since == null ? "" : age(ctx.now - a.since)));
+    .child(div().w(30).flex_none().flex().justify_end().text_size(11).text_color(long ? t.blocked : t.dim)
+      .when(long, (el) => el.font_medium()).child(a.since == null ? "" : age(ctx.now - a.since)));
 }
 
 function helperRow(t, parent, { terminal: k, status, lines }, ctx, indent) {
@@ -185,5 +217,5 @@ export function treeGroup(t, r, spaceRow, ctx) {
     // Moved up by the status order because an agent in it needs you: a thin bar says why.
     .when(Boolean(ctx.raised?.has(r.w.id)), (el) => el.child(div().absolute().left(-5).top(ctx.heads.has(r.w.id) ? 10 : 6).bottom(6).w(2).rounded(1).bg(t.blocked)))
     .when(ctx.heads.has(r.w.id), (el) => el.child(repoHeading(t, ctx, r.g)))
-    .child(framed.my(1));
+    .child(framed.my(1).when(ctx.stale.has(r.w.id), (el) => el.opacity(0.5)));
 }

@@ -245,6 +245,22 @@
           "label": "By status"
         }
       ]
+    },
+    "fade_idle": {
+      "kind": "choice",
+      "label": "Fade idle spaces",
+      "description": "Draw a space faded when nothing in it changed for a day (never the shown one).",
+      "default": "on",
+      "choices": [
+        {
+          "value": "on",
+          "label": "On"
+        },
+        {
+          "value": "off",
+          "label": "Off"
+        }
+      ]
     }
   },
   "preview": "mods/sheet-tabs/preview.svg",

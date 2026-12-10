@@ -151,3 +151,24 @@ export function holdOrder(rows, previous) {
   const at = new Map(previous.map((id, i) => [id, i]));
   return rows.map((r, i) => ({ r, i, k: at.get(r.w.id) ?? Infinity })).sort((a, b) => a.k - b.k || a.i - b.i).map((x) => x.r);
 }
+
+// A space nobody touched for a day draws faded. Activity: its tabs' last state change and its
+// agents' last report; before either, when this sidebar first saw it. The shown space never fades,
+// nor one with an agent working, waiting or just done (busy).
+export const STALE_MS = 24 * 60 * 60 * 1000;
+export function isStale(space, agentTimes, firstSeen, now, busy = false) {
+  if (space.active || busy) return false;
+  const times = [...(space.tabs ?? []).map((t) => t.changed_at), ...agentTimes, firstSeen].filter((x) => typeof x === "number");
+  return times.length > 0 && now - Math.max(...times) > STALE_MS;
+}
+
+// An agent that has been waiting for the person this long gets louder.
+export const WAITING_MS = 5 * 60 * 1000;
+export const waitingLong = (status, since, now) => status === "blocked" && since != null && now - since > WAITING_MS;
+
+// How many agents of a space are in each state that needs a look, for a folded space.
+export function stateCounts(items) {
+  const counts = { blocked: 0, done: 0, working: 0, idle: 0 };
+  for (const i of items) counts[i.state in counts ? i.state : "idle"]++;
+  return counts;
+}
