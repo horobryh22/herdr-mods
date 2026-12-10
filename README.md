@@ -8,7 +8,7 @@ Mods and layouts for the [Herdr](https://herdr.dev) desktop app. Each folder is 
 |---|---|
 | [`side-tree`](side-tree) | Layout with a sidebar that shows one tree: machine > repo > worktree > agents > sub-agents |
 
-Requires Herdr 0.1.21 or newer.
+Requires Herdr 0.1.21 or newer. Like the shipped sidebar, side-tree runs `git` (branch and worktree info) and `hc` (machine list) and watches each space's git folder for changes; it makes no network calls.
 
 ## Install
 
