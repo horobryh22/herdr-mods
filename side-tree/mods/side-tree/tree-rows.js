@@ -26,6 +26,12 @@ export function treeContext(rows, ps, sp, collapsed = false, icons = {}) {
   };
 }
 
+// Each space's most urgent agent state (helpers included), for the status order.
+export function spaceStates() {
+  const { bySpace } = agentTree(agents(), terminals());
+  return new Map([...bySpace].map(([id, items]) => [id, topStatus(items.map((i) => i.state))]));
+}
+
 // Spaces whose agents are folded away: a per-viewer choice, written only on click.
 export function foldedSpaces() {
   try { return new Set(JSON.parse(localStorage.getItem("tree.folded") ?? "[]")); } catch { return new Set(); }
@@ -175,7 +181,9 @@ export function treeGroup(t, r, spaceRow, ctx) {
   const framed = r.w.active
     ? body.p(3).rounded(9).border_1().border_color(t.border)
     : body.p(3).border_1().border_color("#00000000"); // same box either way: rows don't shift
-  return v_flex().id(`tree-space-${r.w.id}`).flex_none()
+  return v_flex().id(`tree-space-${r.w.id}`).flex_none().relative()
+    // Moved up by the status order because an agent in it needs you: a thin bar says why.
+    .when(Boolean(ctx.raised?.has(r.w.id)), (el) => el.child(div().absolute().left(-5).top(ctx.heads.has(r.w.id) ? 10 : 6).bottom(6).w(2).rounded(1).bg(t.blocked)))
     .when(ctx.heads.has(r.w.id), (el) => el.child(repoHeading(t, ctx, r.g)))
     .child(framed.my(1));
 }

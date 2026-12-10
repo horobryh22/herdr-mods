@@ -123,3 +123,31 @@ export function monogramColors(name, dark) {
     ? { fg: hex(h, 0.75, 0.76), bg: `${hex(h, 0.6, 0.55)}40` }
     : { fg: hex(h, 0.65, 0.36), bg: `${hex(h, 0.6, 0.5)}24` };
 }
+
+// Status order, for drawing only: the person's drag order stays the model's order.
+// A group is a space with the worktree spaces drawn under it; it moves as one, by its most
+// urgent agent. "attention": groups with a blocked agent go first, the rest keep their place.
+// "status": blocked, done, working, idle, then spaces without agents. Ties keep the given order.
+// rows: [{ w, tree }] in drawn order; stateOf(spaceId) -> status or null.
+export const ORDERS = ["manual", "attention", "status"];
+export function orderGroups(rows, stateOf, mode) {
+  const groups = [];
+  for (const r of rows) {
+    if (!r.tree || !groups.length) groups.push([]);
+    groups[groups.length - 1].push(r);
+  }
+  const rankOf = (g) => urgency(topStatus(g.map((r) => stateOf(r.w.id))));
+  const key = mode === "attention" ? (g) => (rankOf(g) === rank.blocked ? 0 : 1)
+    : mode === "status" ? (g) => -rankOf(g) : () => 0;
+  const sorted = groups.map((g, i) => ({ g, i, k: key(g) })).sort((a, b) => a.k - b.k || a.i - b.i);
+  // Groups drawn higher than their place, with a blocked agent: they get a mark saying why they moved.
+  const raised = new Set(sorted.filter((s, at) => at < s.i && rankOf(s.g) === rank.blocked).map((s) => s.g[0].w.id));
+  return { rows: sorted.flatMap((s) => s.g), raised };
+}
+
+// While the pointer is over the list, keep the order it last showed (new rows go last),
+// so a row doesn't move away just before a click.
+export function holdOrder(rows, previous) {
+  const at = new Map(previous.map((id, i) => [id, i]));
+  return rows.map((r, i) => ({ r, i, k: at.get(r.w.id) ?? Infinity })).sort((a, b) => a.k - b.k || a.i - b.i).map((x) => x.r);
+}

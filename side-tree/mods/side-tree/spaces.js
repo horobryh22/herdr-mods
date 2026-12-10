@@ -6,8 +6,8 @@
 import { div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { spaces, machines, panes, run, openOverlay, exec, hc, shared, setShared, watchFolder, window, checking, layoutOptions, appHome } from "herdr";
-import { treeContext, treeGroup, primaryChip, isPrimary, foldedMark, branchLine, foldToggle } from "./tree-rows.js"; // ours
-import { branchOf, ICON_FILES } from "./tree.js"; // ours
+import { treeContext, treeGroup, primaryChip, isPrimary, foldedMark, branchLine, foldToggle, spaceStates } from "./tree-rows.js"; // ours
+import { branchOf, ICON_FILES, ORDERS, orderGroups, holdOrder } from "./tree.js"; // ours
 
 // Where a space is now: its first terminal's live folder, else where it was made.
 // `ps`: panes(), read once by the caller (each read copies every pane).
@@ -122,6 +122,11 @@ export async function copyIcon(files, cwd) {
   return r.code === 0 && r.stdout ? `${ICON_DIR}/${r.stdout}` : null;
 }
 export const iconMode = () => layoutOptions().project_icons ?? "auto";
+// ours: the order spaces are drawn in: the header button's choice, else the layout's option.
+export const orderMode = () => {
+  const mode = shared("spaces.order") ?? layoutOptions().order;
+  return ORDERS.includes(mode) ? mode : "manual";
+};
 
 export async function coreMachines() {
   const result = await hc(["machine", "ls", "--json"]);
@@ -441,11 +446,20 @@ export class SpaceList {
 
   // The rows, under a header per machine once one isn't this computer.
   grouped(t, collapsed, sp, ms, colors) {
-    const rows = this.ordered(sp, ms);
+    // ours: status order on top of the model order (drawn only, never written back with space.move).
+    let rows = this.ordered(sp, ms), raised = new Set();
+    this.orderMode = orderMode();
+    if (this.orderMode !== "manual") {
+      const states = spaceStates();
+      ({ rows, raised } = orderGroups(rows, (id) => states.get(id) ?? null, this.orderMode));
+      if (this.hovering && this.lastOrder) rows = holdOrder(rows, this.lastOrder);
+    }
+    this.lastOrder = rows.map((r) => r.w.id);
     const fromIndex = this.pressed === null ? -1 : sp.findIndex(s => s.id === this.pressed);
     // ours: tree when open (agents under their space); the rail stays shipped.
     const visible = rows.filter(r => !this.folded.has(r.w.machine ?? null)); // ours: agent.next skips folded machines
     const ctx = collapsed ? treeContext(visible, [], sp, true) : treeContext(visible, panes(), sp, false, this.icons); // ours: icons
+    if (ctx) ctx.raised = raised; // ours
     const draw = r => {
       const fill = markFill(t, colors[r.w.id]);
       if (collapsed) return this.compact(r, t, fill);
@@ -612,7 +626,8 @@ export class SpaceList {
       .on_mouse_move((_e, cx) => {
         if (this.pressed === null) return;
         const source = sp.find(s => s.id === this.pressed);
-        const over = source && (source.machine ?? null) === (w.machine ?? null) ? w.id : null;
+        // ours: in a status order the drawn place isn't the model's, so dragging is off (a press still selects).
+        const over = source && (source.machine ?? null) === (w.machine ?? null) && (this.orderMode === "manual" || w.id === this.pressed) ? w.id : null;
         if (this.over !== over) {
           this.over = over;
           cx.notify();
