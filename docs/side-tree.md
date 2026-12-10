@@ -1,0 +1,27 @@
+# side-tree: notes for agents
+
+Clone of shipped `sheet-side` 0.1.21. Same parts (`props.part`: `top`, `spaces`, `foot`, `menu`); the `agents` part is unused by our layout.
+
+## Behavior to preserve
+
+- One list child per space (`treeGroup`): repo heading + framed body. The scroll-to-active index (`SpaceList.activeAt`) counts direct children, so never return several children for one space.
+- Repo heading on the first non-worktree row of each run of one repo, per machine (`repoHeads`, key `machine|repo`). Every git row drops the repo name from its tail.
+- Branch: second line inside the space row (clickable, part of drag) when it is not the name (emoji stripped) and not main/master; `detached` when HEAD is detached (`branchOf`). The right tail then shows only ↑↓.
+- `primary` chip on a main checkout that has worktrees nested under it.
+- Agents under their space in `agents()` order (do not sort: `seq` changes with every status). Helpers (`terminals()` with `parent`) nest under their agent with guide lines and never show at the top. `layoutOptions().helpers === "folded"` hides helpers unless one is blocked.
+- `setAgentOrder` follows the tree on every render, rail included, skipping folded machines and folded spaces, so `agent.next`/`agent.prev` match what is shown.
+- Age comes from `AgentInfo.since` (blank when null); no render-time localStorage writes. In the rail `treeContext` only sets the agent order.
+- Active space: one frame (border only, so row hover stays visible); inactive groups get a transparent border of the same size so rows never shift.
+- Folded machine header shows the most urgent non-idle agent mark.
+- Agent row: a 22 px tile tinted by status with the program icon and a corner status badge (dot; working breathes in opacity, `BREATH` in `tree.js`, also used by `mark()`); blocked also gets the "!" pill.
+- Space fold: chevron at the row end when the space has agents; folded it shows their count and top status. Stored in localStorage `tree.folded` (written only on click).
+- Rail (< 160 px) is the shipped `compact()` path.
+- Icons are local copies in `icons/` (from `workspace-chrome`).
+
+## Lost on purpose (shipped agents block)
+
+Pins, priority / Needs-you sorting and the "N need you" count, the manual helper fold chevron.
+
+## Where our code is
+
+`tree.js` (pure, tested in `tests/side-tree.test.mjs`), `tree-rows.js` (views). Hooks marked `// ours:` in `spaces.js` (imports, `grouped`, `row`, `dropZone` moved out of `row` so the whole group is a drop target, `gitTail`, machine header), `agents.js` (exports, `labelsFor` params), `main.js` (repaint timer).

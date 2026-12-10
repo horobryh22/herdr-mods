@@ -1,0 +1,18 @@
+herdr-mods
+Copyright 2026 horobryh22
+
+This repository contains work derived from Herdr (https://github.com/herdrdev/herdr-app),
+Copyright Herdr contributors, licensed under the Apache License, Version 2.0.
+
+Derived files:
+- side-tree/mods/side-tree/{main,spaces,agents,menus,sidebar}.js: modified from the shipped
+  mod `sheet-side` 0.1.21 (defaults/mods/sheet-side). Changes are marked `// ours:`; the
+  mod name and icon paths were changed to `side-tree`.
+- side-tree/layouts/side-tree.json: modified from the shipped layout `main` 0.1.21
+  (sidebar blocks use `side-tree`, the `agents` block is removed,
+  the `helpers` option description is reworded).
+
+New files (not derived): side-tree/mods/side-tree/{tree,tree-rows}.js, tests/, scripts/.
+
+Icons in side-tree/mods/side-tree/icons/ are copies of icons shipped with Herdr, from Lucide
+(https://lucide.dev), ISC License; see side-tree/mods/side-tree/icons/LICENSE.

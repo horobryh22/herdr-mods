@@ -1,0 +1,160 @@
+// ours: Tree rows: repo heading, agents under their space, the active space framed.
+
+import { div, svg, image } from "gpui-kit";
+import { v_flex, h_flex } from "gpui-base";
+import { agents, terminals, focused, run, setAgentOrder, layoutOptions, spaces } from "herdr";
+import { age, appIcon, mark, labelsFor } from "./agents.js";
+import { BREATH, agentTree, repoHeads, reposWithWorktrees, repoKey, topStatus, urgency } from "./tree.js";
+
+// Everything the rows need, read once per render of the list. Runs in the rail too,
+// so agent.next / agent.prev always follow the order the tree shows.
+export function treeContext(rows, ps, sp, collapsed = false) {
+  const list = agents();
+  const { bySpace, listed } = agentTree(list, terminals());
+  const folded = foldedSpaces();
+  setAgentOrder(rows.filter((r) => !folded.has(r.w.id)).flatMap((r) => (bySpace.get(r.w.id) ?? []).map((i) => i.agent.address)));
+  if (collapsed) return null; // the rail needs only the order
+  return {
+    bySpace, listed, now: Date.now(),
+    labels: labelsFor(list, ps, sp),
+    shown: focused()?.agent,
+    heads: repoHeads(rows),
+    trees: reposWithWorktrees(rows),
+    foldHelpers: layoutOptions().helpers === "folded",
+    folded,
+  };
+}
+
+// Spaces whose agents are folded away: a per-viewer choice, written only on click.
+export function foldedSpaces() {
+  try { return new Set(JSON.parse(localStorage.getItem("tree.folded") ?? "[]")); } catch { return new Set(); }
+}
+export function toggleFold(id, cx) {
+  const live = new Set(spaces().map((s) => s.id));
+  const folded = new Set([...foldedSpaces()].filter((x) => live.has(x)));
+  folded.has(id) ? folded.delete(id) : folded.add(id);
+  localStorage.setItem("tree.folded", JSON.stringify([...folded]));
+  cx.notify();
+}
+
+// The chevron at a space row's end, only when the space has agents; folded, it shows how many
+// and the most urgent status among them.
+export function foldToggle(t, ctx, id) {
+  const items = ctx.bySpace.get(id) ?? [];
+  if (!items.length) return null;
+  const folded = ctx.folded.has(id);
+  const state = topStatus(items.map((i) => i.state));
+  return h_flex().id(`tree-fold-${id}`).flex_none().h(18).px(3).gap(3).rounded(4).items_center()
+    .text_size(11).text_color(t.dim).cursor_pointer().hover((s) => s.bg(t.hover).text_color(t.foreground))
+    .tooltip(folded ? "Show agents" : "Hide agents")
+    .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+    .on_click((_e, cx) => { cx.stop_propagation(); toggleFold(id, cx); })
+    .when(folded && state && state !== "idle", (el) => el.child(mark(t, state, true)))
+    .when(folded, (el) => el.child(String(items.length)))
+    .child(svg(`mods/side-tree/icons/chevron-${folded ? "right" : "down"}.svg`).size(11));
+}
+
+export const isPrimary = (ctx, r) => Boolean(ctx && r.g && !r.tree && !r.g.linked && ctx.trees.has(repoKey(r)));
+
+// The most urgent agent among some rows: a folded machine still says when one needs you.
+export const foldedMark = (t, ctx, rows) => {
+  const state = topStatus(rows.flatMap((r) => (ctx.bySpace.get(r.w.id) ?? []).map((i) => i.state)));
+  return state && state !== "idle" ? mark(t, state, true) : null;
+};
+
+export const primaryChip = (t) => div().flex_none().px(5).h(16).rounded(4).border_1().border_color(t.border)
+  .text_size(10).text_color(t.dim).flex().items_center().child("primary");
+
+const repoHeading = (t, name) => h_flex().h(22).mt(6).mb(2).px(8).flex_none().items_center()
+  .text_size(11.5).font_medium().text_color(t.dim).child(div().flex_1().min_w(0).truncate().child(name));
+
+export const branchLine = (t, text, indent) => h_flex().h(16).pl(indent).pr(8).gap(5).flex_none().items_center()
+  .text_size(11.5).text_color(t.dim)
+  .child(svg("mods/side-tree/icons/git-branch.svg").size(11).flex_none())
+  .child(div().flex_1().min_w(0).truncate().child(text));
+
+// Agent tile: the program icon on a tile tinted by status, a small status badge at its corner.
+const TILE = 22;
+const STATUS_KEY = { working: "working", blocked: "blocked", done: "done" };
+const tint = (color, alpha, fallback) => (/^#[0-9a-f]{6}/i.test(String(color)) ? `${String(color).slice(0, 7)}${alpha}` : fallback);
+
+function tileIcon(program, t) {
+  if (!program?.icon) return div().size(6).rounded_full().bg(t.dim);
+  return program.tint ? svg(program.icon).size(13).flex_none().text_color(t.foreground) : image(program.icon).size(13).flex_none();
+}
+
+function statusBadge(t, status) {
+  const key = STATUS_KEY[status];
+  if (!key) return null;
+  const color = t[key] ?? t.accent;
+  const inner = status === "working"
+    ? div().size(6).rounded_full().bg(color).loop("opacity", BREATH)
+    : div().size(status === "blocked" ? 6 : 5).rounded_full().bg(color);
+  return h_flex().absolute().right(-3).bottom(-3).size(11).rounded_full().bg(t.chrome).items_center().justify_center().child(inner);
+}
+
+export function agentTile(t, program, status) {
+  const key = STATUS_KEY[status];
+  const b = statusBadge(t, status);
+  return h_flex().relative().size(TILE).flex_none().rounded(7).items_center().justify_center()
+    .bg(key ? tint(t[key] ?? t.accent, "33", t.hover) : t.hover)
+    .when(Boolean(key), (el) => el.border_1().border_color(tint(t[key] ?? t.accent, "4d", t.border)))
+    .child(tileIcon(program, t))
+    .when(Boolean(b), (el) => el.child(b));
+}
+
+function agentTitle(a, entry) {
+  const label = entry?.detail ?? entry?.label ?? a.title ?? "";
+  return /^\d+$/.test(label) || !label ? a.program?.name || label : label;
+}
+
+function agentRow(t, item, ctx, indent) {
+  const a = item.agent;
+  const state = item.state ?? a.status;
+
+  return h_flex().id(`tree-agent-${a.address}`).h(32).pl(indent).pr(10).gap(6).rounded(7).flex_none().items_center()
+    .when(a.focused, (el) => el.bg(t.selected)).hover((s) => s.bg(t.hover)).cursor_pointer()
+    .tooltip([a.space_name, a.tab_name].filter(Boolean).join(" · "))
+    .on_click(() => run("pane.focus", { pane: a.pane }))
+    .child(agentTile(t, a.program, state))
+    .when(state === "blocked", (el) => el.child(mark(t, "blocked", true)))
+    .child(div().flex_1().min_w(0).truncate().text_size(12.5)
+      .text_color(a.status === "idle" && !a.focused ? t.muted : t.foreground).child(agentTitle(a, ctx.labels.get(a.address))))
+    .child(div().w(30).flex_none().flex().justify_end().text_size(11).text_color(t.dim).child(a.since == null ? "" : age(ctx.now - a.since)));
+}
+
+function helperRow(t, parent, { terminal: k, status, lines }, ctx, indent) {
+  const pic = appIcon(k.program, 13, t);
+  const on = k.address === ctx.shown;
+  return h_flex().id(`tree-helper-${parent}-${k.address}`).h(24).pl(indent + 10).pr(8).rounded(7).flex_none().items_center()
+    .when(on, (el) => el.bg(t.selected)).hover((s) => s.bg(t.hover)).cursor_pointer()
+    .on_click(() => run(ctx.listed.has(k.address) ? "pane.focus" : "terminal.peek", { terminal: k.address }))
+    .children(lines.map((line) => div().self_start().mt(-4).w(9).h(16).mr(4).flex_none()
+      .when(Boolean(line), (el) => el.border_l(1.5).border_color(t.input))
+      .when(line === "└" || line === "├", (el) => el.border_b(1.5).rounded_bl(6))))
+    .child(div().mr(6).child(mark(t, urgency(status) > 0 ? status : "idle", true))) // no status: hollow ring
+    .when(Boolean(pic), (el) => el.child(div().mr(6).child(pic)))
+    .child(div().flex_1().min_w(0).truncate().text_size(12).text_color(on ? t.foreground : t.muted)
+      .child(k.name || k.template || k.program?.name || k.address));
+}
+
+// One space as one list child: [repo heading] + [space row + its agents], framed when active.
+// One child per space keeps the list's scroll-to-active index right.
+export function treeGroup(t, r, spaceRow, ctx) {
+  const indent = r.tree ? 50 : 30; // status mark under the space name
+  const items = ctx.bySpace.get(r.w.id) ?? [];
+  const body = v_flex().flex_none().gap(1)
+    .child(spaceRow)
+    .children((ctx.folded.has(r.w.id) ? [] : items).flatMap((item) => [
+      agentRow(t, item, ctx, indent),
+      // The layout's "helpers folded" option hides them, unless one needs you.
+      ...(ctx.foldHelpers && !item.helpers.some((h) => h.status === "blocked") ? []
+        : item.helpers.map((h) => helperRow(t, item.agent.address, h, ctx, indent + 14))),
+    ]));
+  const framed = r.w.active
+    ? body.p(3).rounded(9).border_1().border_color(t.border)
+    : body.p(3).border_1().border_color("#00000000"); // same box either way: rows don't shift
+  return v_flex().id(`tree-space-${r.w.id}`).flex_none()
+    .when(ctx.heads.has(r.w.id), (el) => el.child(repoHeading(t, r.g.name)))
+    .child(framed.my(1));
+}

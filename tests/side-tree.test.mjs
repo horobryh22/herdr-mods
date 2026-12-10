@@ -1,0 +1,100 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { agentTree, repoHeads, reposWithWorktrees, topStatus } from "../side-tree/mods/side-tree/tree.js";
+
+const agent = (address, space, status, extra = {}) => ({ address, space, status, tab_index: 0, seq: 0, ...extra });
+
+test("helpers nest under their parent and never show at the top", () => {
+  const list = [agent("t1", "s1", "working"), agent("t2", "s1", "idle", { seq: 1 })];
+  const terms = [
+    { address: "t3", parent: "t1", state: "live", status: "working" },
+    { address: "t4", parent: "t3", state: "live", status: "error" },
+    { address: "t5", parent: "t1", state: "exited", status: "done" },
+  ];
+  const { bySpace } = agentTree(list, terms);
+  const items = bySpace.get("s1");
+  assert.deepEqual(items.map((i) => i.agent.address), ["t1", "t2"]);
+  assert.deepEqual(items[0].helpers.map((h) => [h.terminal.address, h.lines.join(""), h.status]), [["t3", "└", "working"], ["t4", "└", "blocked"]]);
+  assert.equal(items[0].state, "blocked");
+});
+
+test("an agent that is itself a helper (has a pane) shows only under its parent", () => {
+  const list = [agent("t1", "s1", "idle"), agent("t2", "s1", "working")];
+  const { bySpace } = agentTree(list, [{ address: "t2", parent: "t1", state: "live", status: "working" }]);
+  assert.deepEqual(bySpace.get("s1").map((i) => i.agent.address), ["t1"]);
+  assert.equal(bySpace.get("s1")[0].helpers[0].status, "working");
+});
+
+test("parent loops do not recurse forever", () => {
+  const list = [agent("t1", "s1", "idle")];
+  const terms = [{ address: "t2", parent: "t1", state: "live" }, { address: "t1", parent: "t2", state: "live" }];
+  assert.equal(agentTree(list, terms).bySpace.get("s1")[0].helpers.length, 1);
+});
+
+test("repo headings open each run of one repo; worktrees and non-git spaces get none", () => {
+  const g = (repo, linked = false) => ({ repo, name: repo, linked });
+  const rows = [
+    { w: { id: "a" }, g: g("r1"), tree: false },
+    { w: { id: "b" }, g: g("r1", true), tree: true },
+    { w: { id: "c" }, g: g("r2", true), tree: false },
+    { w: { id: "d" }, g: null, tree: false },
+    { w: { id: "e" }, g: g("r2"), tree: false },
+  ];
+  assert.deepEqual([...repoHeads(rows)], ["a", "c", "e"]);
+  assert.deepEqual([...reposWithWorktrees(rows)], ["|r1"]);
+});
+
+test("top status picks the most urgent", () => {
+  assert.equal(topStatus(["idle", "working", "done"]), "done");
+  assert.equal(topStatus([]), null);
+});
+
+test("agents keep model order (no reshuffle by seq)", () => {
+  const list = [agent("t1", "s1", "idle", { seq: 5 }), agent("t2", "s1", "idle", { seq: 9 })];
+  assert.deepEqual(agentTree(list, []).bySpace.get("s1").map((i) => i.agent.address), ["t1", "t2"]);
+});
+
+test("the same repo path on two machines is two groups", () => {
+  const g = { repo: "r", name: "r", linked: false };
+  const rows = [{ w: { id: "a", machine: null }, g, tree: false }, { w: { id: "b", machine: "mini" }, g, tree: false }];
+  assert.deepEqual([...repoHeads(rows)], ["a", "b"]);
+});
+
+test("branch line shows only what the name does not say", async () => {
+  const { branchOf } = await import("../side-tree/mods/side-tree/tree.js");
+  assert.equal(branchOf({ w: { name: "fix" }, g: { branch: "fix" } }), null);
+  assert.equal(branchOf({ w: { name: "api" }, g: { branch: "main" } }), null);
+  assert.equal(branchOf({ w: { name: "api" }, g: { branch: "feature/x" } }), "feature/x");
+  assert.equal(branchOf({ w: { name: "~" }, g: null }), null);
+});
+
+test("branch line: detached HEAD and emoji names", async () => {
+  const { branchOf } = await import("../side-tree/mods/side-tree/tree.js");
+  assert.equal(branchOf({ w: { name: "x" }, g: { branch: null } }), "detached");
+  assert.equal(branchOf({ w: { name: "🚀 fix" }, g: { branch: "fix" } }), null);
+});
+
+test("helperStatus maps terminal words and prefers the agent report", async () => {
+  const { helperStatus } = await import("../side-tree/mods/side-tree/tree.js");
+  const listed = new Map([["t9", "working"]]);
+  assert.equal(helperStatus({ address: "t1", status: "error" }, listed), "blocked");
+  assert.equal(helperStatus({ address: "t1", status: "done" }, listed), "idle");
+  assert.equal(helperStatus({ address: "t9", status: "idle" }, listed), "working");
+});
+
+test("agent state ignores a done helper and picks up a blocked grandchild", () => {
+  const list = [agent("t1", "s1", "working")];
+  const done = agentTree(list, [{ address: "t2", parent: "t1", state: "live", status: "done" }]);
+  assert.equal(done.bySpace.get("s1")[0].state, "working");
+  const deep = agentTree(list, [
+    { address: "t2", parent: "t1", state: "live", status: "working" },
+    { address: "t3", parent: "t2", state: "live", status: "error" },
+  ]);
+  assert.equal(deep.bySpace.get("s1")[0].state, "blocked");
+});
+
+test("worktree repos are per machine", () => {
+  const g = (linked) => ({ repo: "r", name: "r", linked });
+  const rows = [{ w: { id: "a", machine: "mini" }, g: g(true), tree: true }];
+  assert.deepEqual([...reposWithWorktrees(rows)], ["mini|r"]);
+});
