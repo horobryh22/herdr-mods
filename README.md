@@ -4,6 +4,8 @@ Mods and layouts for the [Herdr](https://herdr.dev) desktop app. Each folder is 
 
 ![Side Tree: one sidebar tree of machines, repos, worktrees and agents](side-tree/preview.png)
 
+The screenshot uses Herdr's default dark theme (graphite). The layout sets no theme of its own: the sidebar takes its colors from whatever theme you use, and follows your zoom and sidebar width.
+
 | Item | What |
 |---|---|
 | [`side-tree`](side-tree) | Layout with a sidebar that shows one tree: machine > repo > worktree > agents > sub-agents |
