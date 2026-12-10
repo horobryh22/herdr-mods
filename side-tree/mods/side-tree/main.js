@@ -1,6 +1,6 @@
 import { View, div, image } from "gpui-kit";
 import { h_flex, v_flex, ScrollHandle } from "gpui-base";
-import { agents, checking, keys, layout, openOverlay, props, run, setShared, spaces, theme, updates, window } from "herdr";
+import { agents, checking, keys, layout, layoutOptions, nextCommand, openOverlay, props, run, setBadge, setShared, spaces, theme, updates, window } from "herdr";
 import { AgentList, groupedBySpace } from "./agents.js";
 import { SidebarMenu, formatShortcut, icon } from "./menus.js";
 import { SpaceList, orderMode } from "./spaces.js";
@@ -18,6 +18,14 @@ export default class SheetSide extends View {
       // ours: ages come from AgentInfo.since; repaint them now and then.
       if (persist) cx.timer.every(30000, cx => { if (window()?.visible) cx.notify(); });
       this.scroll = ScrollHandle.new();
+      // ours: only this copy listens, so a command runs once (top and foot are copies of this mod too).
+      if (persist) cx.spawn(async (cx) => {
+        for (;;) {
+          const command = await nextCommand();
+          if (command === "next-blocked") this.nextBlocked();
+          cx.notify();
+        }
+      });
     } else if (this.part === "agents") {
       this.agents = new AgentList(cx, persist);
     }
@@ -103,6 +111,7 @@ export default class SheetSide extends View {
   }
 
   spaceList(t, narrow, mac, width) {
+    this.updateBadge(); // ours
     const searchRow = mac && !narrow && !window()?.fullscreen;
     const allSpaces = spaces();
     const spaceRows = this.spaces.rows(t, narrow, allSpaces);
@@ -134,6 +143,25 @@ export default class SheetSide extends View {
         // ours: the status order holds still while the pointer is over the list.
         .on_hover((hovered, cx) => { this.spaces.hovering = hovered; if (!hovered) cx.notify(); })
         .children(spaceRows));
+  }
+
+  // ours: the next agent that needs you after the focused one, in the order the sidebar draws spaces.
+  nextBlocked() {
+    const list = agents();
+    const at = new Map((this.spaces.lastOrder ?? []).map((id, i) => [id, i]));
+    const drawn = list.map((a, i) => ({ a, i })).sort((x, y) => (at.get(x.a.space) ?? Infinity) - (at.get(y.a.space) ?? Infinity) || x.i - y.i).map((x) => x.a);
+    const from = drawn.findIndex((a) => a.focused);
+    const next = [...drawn.slice(from + 1), ...drawn.slice(0, from + 1)].find((a) => a.status === "blocked" && !a.focused);
+    if (next) run("agent.focus", { terminal: next.address });
+  }
+
+  // ours: how many agents need you, on the Dock icon (layout option dock_badge); set only when it changes.
+  updateBadge() {
+    if (checking()) return;
+    const count = (layoutOptions().dock_badge ?? "on") === "on" ? agents().filter((a) => a.status === "blocked").length : 0;
+    if (count === this.badge) return;
+    this.badge = count;
+    setBadge(count ? String(count) : null);
   }
 
   // ours: cycles the order spaces are drawn in; lit when it isn't the manual one.

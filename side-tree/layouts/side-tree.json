@@ -277,6 +277,22 @@
           "label": "On"
         }
       ]
+    },
+    "dock_badge": {
+      "kind": "choice",
+      "label": "Dock badge",
+      "description": "Show how many agents need you on the app's Dock icon (macOS).",
+      "default": "on",
+      "choices": [
+        {
+          "value": "on",
+          "label": "On"
+        },
+        {
+          "value": "off",
+          "label": "Off"
+        }
+      ]
     }
   },
   "preview": "mods/sheet-tabs/preview.svg",
