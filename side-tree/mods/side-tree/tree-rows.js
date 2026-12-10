@@ -4,7 +4,7 @@ import { div, svg, image } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { agents, terminals, focused, run, setAgentOrder, layoutOptions, spaces, shared } from "herdr";
 import { age, appIcon, mark, labelsFor } from "./agents.js";
-import { BREATH, agentTree, repoHeads, reposWithWorktrees, repoKey, topStatus, urgency, monogram, monogramColors, isStale, waitingLong, stateCounts } from "./tree.js";
+import { BREATH, agentTree, repoHeads, reposWithWorktrees, repoKey, topStatus, urgency, monogram, monogramColors, isStale, waitingLong, stateCounts, STALE_MS } from "./tree.js";
 
 // Everything the rows need, read once per render of the list. Runs in the rail too,
 // so agent.next / agent.prev always follow the order the tree shows.
@@ -40,10 +40,11 @@ function staleSpaces(sp, list, bySpace) {
   let seen;
   try { seen = JSON.parse(localStorage.getItem("tree.seen") ?? "{}") ?? {}; } catch { seen = {}; }
   const now = Date.now();
-  const live = new Set(sp.map((s) => s.id));
-  const fresh = sp.some((s) => !(s.id in seen)) || Object.keys(seen).some((id) => !live.has(id));
-  if (fresh) {
-    seen = Object.fromEntries(sp.map((s) => [s.id, seen[s.id] ?? now]));
+  // Spaces out of sight (a machine away) keep their entry; entries older than a month go.
+  if (sp.some((s) => !(s.id in seen))) {
+    const live = new Set(sp.map((s) => s.id));
+    seen = Object.fromEntries([...Object.entries(seen).filter(([id, at]) => live.has(id) || now - at < 30 * STALE_MS),
+      ...sp.filter((s) => !(s.id in seen)).map((s) => [s.id, now])]);
     try { localStorage.setItem("tree.seen", JSON.stringify(seen)); } catch {}
   }
   const times = new Map();
@@ -88,6 +89,22 @@ function countPills(t, items) {
     .text_size(10.5).font_medium().text_color(t[k] ?? t.accent).bg(tint(t[k] ?? t.accent, "26", t.hover))
     .tooltip(`${counts[k]} ${k}`).child(String(counts[k])));
   return pills.length ? pills : [div().child(String(items.length))];
+}
+
+// A pull request after the space's name: its number, colored by state; a click opens it.
+const PR_TONE = { open: "ansi2", failing: "blocked", draft: "dim", merged: "ansi5", closed: "dim" };
+const PR_SAYS = { open: "open", failing: "checks failing", draft: "draft", merged: "merged", closed: "closed" };
+export function prBadge(t, pr) {
+  const color = t[PR_TONE[pr.kind]] ?? t.dim;
+  const checks = pr.kind === "open" && pr.checks ? ` · checks ${pr.checks}` : "";
+  return h_flex().id(`tree-pr-${pr.number}`).flex_none().h(16).px(5).gap(3).rounded(4).items_center()
+    .text_size(10.5).font_medium().text_color(color).bg(tint(color, "1f", t.hover)).cursor_pointer()
+    .hover((s) => s.bg(tint(color, "38", t.hover)))
+    .tooltip(`#${pr.number} ${pr.title} (${PR_SAYS[pr.kind]}${checks})`)
+    .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+    .on_click((_e, cx) => { cx.stop_propagation(); cx.open_url(pr.url); })
+    .child(svg("mods/side-tree/icons/git-pull-request.svg").size(10))
+    .child(`${pr.number}${pr.kind === "failing" ? " ✕" : ""}`);
 }
 
 export const isPrimary = (ctx, r) => Boolean(ctx && r.g && !r.tree && !r.g.linked && ctx.trees.has(repoKey(r)));

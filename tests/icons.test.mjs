@@ -33,3 +33,32 @@ test("icon candidates are plain relative paths in a known image format", () => {
   assert.equal(new Set(ICON_FILES).size, ICON_FILES.length);
   assert.equal(ICON_FILES[0], ".idea/icon.svg");
 });
+
+import { prsByBranch, checksOf, isGitHub } from "../side-tree/mods/side-tree/tree.js";
+
+test("PRs map to their branch, newest first, with a state kind", () => {
+  const m = prsByBranch([
+    { number: 9, state: "OPEN", isDraft: false, headRefName: "a", url: "u9", title: "t", statusCheckRollup: [{ conclusion: "SUCCESS" }, { conclusion: "FAILURE" }] },
+    { number: 8, state: "MERGED", isDraft: false, headRefName: "a", url: "u8" },
+    { number: 7, state: "OPEN", isDraft: true, headRefName: "b", url: "u7" },
+    { number: 6, state: "CLOSED", headRefName: "c", url: "u6" },
+    { number: 5, state: "OPEN", headRefName: "d", url: "u5", statusCheckRollup: [{ status: "IN_PROGRESS" }] },
+  ]);
+  assert.deepEqual([...m].map(([b, p]) => [b, p.number, p.kind]), [["a", 9, "failing"], ["b", 7, "draft"], ["c", 6, "closed"], ["d", 5, "open"]]);
+  assert.equal(m.get("d").checks, "pending");
+});
+
+test("checks: failing beats pending beats passing; none is null", () => {
+  assert.equal(checksOf([{ state: "SUCCESS" }, { state: "PENDING" }]), "pending");
+  assert.equal(checksOf([{ conclusion: "SUCCESS" }]), "passing");
+  assert.equal(checksOf([]), null);
+  assert.equal(checksOf(undefined), null);
+});
+
+test("only github.com remotes count", () => {
+  assert.equal(isGitHub("https://github.com/a/b.git\n"), true);
+  assert.equal(isGitHub("git@github.com:a/b.git"), true);
+  assert.equal(isGitHub("ssh://git@github.com/a/b"), true);
+  assert.equal(isGitHub("https://stash.example.com/scm/a/b.git"), false);
+  assert.equal(isGitHub("https://github.com.evil.io/a"), false);
+});

@@ -1,6 +1,6 @@
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex, ScrollHandle } from "gpui-base";
-import { closeOverlay, exec, keys, machines, openOverlay, panes, pickFiles, props, run, setShared, shared, spaces, window } from "herdr";
+import { closeOverlay, exec, keys, machines, notify, openOverlay, panes, pickFiles, props, run, setShared, shared, spaces, window } from "herdr";
 import { coreMachines, DEFAULT_COLOR, PALETTE, markFill, place, copyIcon, iconMode } from "./spaces.js";
 
 export function formatShortcut(keys, mac) {
@@ -138,8 +138,10 @@ export class SidebarMenu {
     const repo = this.repo;
     closeOverlay(props().overlay);
     pickFiles({ prompt: "Use as icon" }).then(async (files) => {
-      const path = files?.[0] && await copyIcon([files[0]], "/");
+      if (!files?.[0]) return;
+      const path = await copyIcon([files[0]], "/");
       if (path) this.setIcon(path, repo);
+      else notify({ title: "Can't use that file as an icon", body: "Pick an SVG, PNG, JPEG, WebP or ICO up to 512 KB.", level: "warning" });
     }).catch(() => {});
   }
 

@@ -261,6 +261,22 @@
           "label": "Off"
         }
       ]
+    },
+    "pull_requests": {
+      "kind": "choice",
+      "label": "Pull requests",
+      "description": "Show a branch's GitHub pull request after its space's name (number, state, checks; click to open). Asks GitHub through the gh CLI, every two minutes per repo while the window is in front, for repos on this computer with a github.com origin.",
+      "default": "off",
+      "choices": [
+        {
+          "value": "off",
+          "label": "Off"
+        },
+        {
+          "value": "on",
+          "label": "On"
+        }
+      ]
     }
   },
   "preview": "mods/sheet-tabs/preview.svg",

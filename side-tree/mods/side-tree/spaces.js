@@ -6,8 +6,8 @@
 import { div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { spaces, machines, panes, run, openOverlay, exec, hc, shared, setShared, watchFolder, window, checking, layoutOptions, appHome } from "herdr";
-import { treeContext, treeGroup, primaryChip, isPrimary, foldedMark, branchLine, foldToggle, spaceStates } from "./tree-rows.js"; // ours
-import { branchOf, ICON_FILES, ORDERS, orderGroups, holdOrder } from "./tree.js"; // ours
+import { treeContext, treeGroup, primaryChip, isPrimary, foldedMark, branchLine, foldToggle, spaceStates, prBadge } from "./tree-rows.js"; // ours
+import { branchOf, ICON_FILES, ORDERS, orderGroups, holdOrder, PR_FIELDS, prsByBranch, isGitHub } from "./tree.js"; // ours
 
 // Where a space is now: its first terminal's live folder, else where it was made.
 // `ps`: panes(), read once by the caller (each read copies every pane).
@@ -108,7 +108,7 @@ const COPY_ICON = `dir=$1; shift; mkdir -p "$dir" || exit 1
 for f; do
   [ -f "$f" ] || continue
   size=$(wc -c < "$f" | tr -d ' '); [ "$size" -le 524288 ] || continue
-  sum=$(cksum < "$f" | cut -d' ' -f1); ext=\${f##*.}
+  sum=$(cksum < "$f" | cut -d' ' -f1); ext=$(printf %s "\${f##*.}" | tr 'A-Z' 'a-z')
   case $ext in
     ico) out="$dir/$sum-$size.png"; [ -f "$out" ] || sips -s format png "$f" --out "$out" >/dev/null 2>&1 || continue ;;
     svg|png|jpg|jpeg|webp) out="$dir/$sum-$size.$ext"; [ -f "$out" ] || cp "$f" "$out" || continue ;;
@@ -122,6 +122,12 @@ export async function copyIcon(files, cwd) {
   return r.code === 0 && r.stdout ? `${ICON_DIR}/${r.stdout}` : null;
 }
 export const iconMode = () => layoutOptions().project_icons ?? "auto";
+// The cache path must mean the same folder to exec's shell (not so under WSL, where appHome is a Windows path).
+const posixHome = () => appHome().startsWith("/");
+// ours: PR badges ask GitHub (gh), so they are off until the layout's option turns them on.
+export const prsOn = () => layoutOptions().pull_requests === "on";
+const PR_EVERY = 120000; // a repo's PRs, looked at again after this
+const PR_RETRY = 600000; // after gh failed (missing, logged out, offline)
 // ours: the order spaces are drawn in: the header button's choice, else the layout's option.
 export const orderMode = () => {
   const mode = shared("spaces.order") ?? layoutOptions().order;
@@ -145,6 +151,7 @@ export class SpaceList {
     this.at = {}; // space -> its location key at the last look
     this.watching = new Map(); // local repos' pending folder watches
     this.icons = {}; // ours: repo -> its logo in the icon cache, null: none found (looked once per run)
+    this.prs = {}; // ours: repo -> { at, branches: Map(branch -> pr) | null }, this computer's GitHub repos only
     // Spaces made while this runs wait (at most a moment) for their git, so a
     // worktree appears under its repo instead of jumping there.
     this.shown = new Set(spaces().map((s) => s.id));
@@ -165,6 +172,44 @@ export class SpaceList {
     cx.timer.every(15000, cx => { if (window()?.visible) this.refreshMachines(cx); });
     // Refresh only when the refs could have changed (see `due`).
     cx.timer.every(250, cx => { if (window()?.visible) this.checkNew(cx); });
+    cx.timer.every(5000, cx => { if (window()?.visible && prsOn()) this.refreshPrs(cx); }); // ours
+  }
+
+  // ours: one `gh pr list` per local repo with a github.com origin, one repo at a time, apart from the git pool.
+  refreshPrs(cx) {
+    if (this.prsBusy) return;
+    const now = Date.now();
+    const repos = new Map();
+    for (const g of Object.values(this.git)) {
+      if (!g || JSON.parse(g.repo)[0] !== null) continue;
+      const due = (this.prs[g.repo]?.at ?? 0) + (this.prs[g.repo]?.failed ? PR_RETRY : PR_EVERY) <= now;
+      if (due && !repos.has(g.repo)) repos.set(g.repo, JSON.parse(g.repo)[1]);
+    }
+    if (!repos.size) return;
+    this.prsBusy = true;
+    cx.spawn(async (cx) => {
+      for (const [repo, common] of repos) {
+        const cwd = common.endsWith("/.git") ? common.slice(0, -5) : common;
+        const entry = this.prs[repo] = { ...this.prs[repo], at: Date.now(), failed: false };
+        try {
+          if (entry.github === undefined) {
+            const origin = await exec("git", ["remote", "get-url", "origin"], { cwd });
+            entry.github = origin.code === 0 && isGitHub(origin.stdout);
+          }
+          if (!entry.github) continue;
+          const r = await exec("gh", ["pr", "list", "--state", "all", "--limit", "40", "--json", PR_FIELDS], { cwd, timeout: 20000 });
+          if (r.code !== 0) { entry.failed = true; continue; }
+          entry.branches = prsByBranch(JSON.parse(r.stdout));
+        } catch { entry.failed = true; }
+      }
+      this.prsBusy = false;
+      cx.notify();
+    });
+  }
+
+  prFor(g) {
+    if (!g?.branch || g.branch === "main" || g.branch === "master" || !prsOn()) return null;
+    return this.prs[g.repo]?.branches?.get(g.branch) ?? null;
   }
 
   save(key, value) {
@@ -352,7 +397,7 @@ export class SpaceList {
       this.git[key] = info;
       if (!on) this.watch(repo, cx);
       // ours: a logo from the repo's files, this computer only (files elsewhere would need copying over).
-      if (!on && iconMode() === "auto" && !(info.repo in this.icons)) {
+      if (!on && iconMode() === "auto" && posixHome() && !(info.repo in this.icons)) {
         this.icons[info.repo] = null;
         // The main checkout's files (a worktree may be on an old branch); a bare repo's: this checkout.
         this.icons[info.repo] = await copyIcon(ICON_FILES, repo.endsWith("/.git") ? repo.slice(0, -5) : top).catch(() => null);
@@ -615,6 +660,7 @@ export class SpaceList {
           // ours: "primary" on a main checkout with worktrees; every git row sits under its repo heading, so the tail drops the repo.
           .when(isPrimary(ctx, { w, g, tree }), el => el.child(primaryChip(t)))
           .child(g ? this.gitTail(g, tree || Boolean(ctx), w.name, t, Boolean(ctx)) : div().flex_1())
+          .when(Boolean(ctx && this.prFor(g)), el => el.child(prBadge(t, this.prFor(g)))) // ours
           .when(Boolean(ctx), el => el.child(foldToggle(t, ctx, w.id) ?? div())), // ours
       )
       .when(Boolean(branch), (el) => el.child(branchLine(t, branch, tree ? 44 : 24)));

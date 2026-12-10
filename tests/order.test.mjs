@@ -61,3 +61,17 @@ test("state counts put unknown states with idle", () => {
   assert.deepEqual(stateCounts([{ state: "blocked" }, { state: "working" }, { state: "working" }, { state: null }]),
     { blocked: 1, done: 0, working: 2, idle: 1 });
 });
+
+test("each machine keeps its own section; raised compares places inside it", () => {
+  const list = [["l1", null], ["l2", null], ["r1", "box"], ["r2", "box"]].map(([id, machine]) => ({ w: { id, machine }, tree: false }));
+  const { rows: out, raised } = orderGroups(list, (id) => (id === "r2" ? "blocked" : null), "attention");
+  assert.deepEqual(ids(out), ["l1", "l2", "r2", "r1"]);
+  assert.deepEqual([...raised], ["r2"]);
+  const { raised: none } = orderGroups(list, (id) => (id === "r1" ? "blocked" : null), "attention");
+  assert.equal(none.size, 0);
+});
+
+test("a new worktree is held under its repo", () => {
+  const now = [{ w: { id: "a" } }, { w: { id: "a3" }, tree: true }, { w: { id: "b" } }];
+  assert.deepEqual(ids(holdOrder(now, ["b", "a"])), ["b", "a", "a3"]);
+});

@@ -139,9 +139,14 @@ export function orderGroups(rows, stateOf, mode) {
   const rankOf = (g) => urgency(topStatus(g.map((r) => stateOf(r.w.id))));
   const key = mode === "attention" ? (g) => (rankOf(g) === rank.blocked ? 0 : 1)
     : mode === "status" ? (g) => -rankOf(g) : () => 0;
-  const sorted = groups.map((g, i) => ({ g, i, k: key(g) })).sort((a, b) => a.k - b.k || a.i - b.i);
-  // Groups drawn higher than their place, with a blocked agent: they get a mark saying why they moved.
-  const raised = new Set(sorted.filter((s, at) => at < s.i && rankOf(s.g) === rank.blocked).map((s) => s.g[0].w.id));
+  // Machines stay apart, as the sidebar draws them: this computer first, then the others by name.
+  const machine = (g) => g[0].w.machine ?? "";
+  const sorted = groups.map((g, i) => ({ g, i, k: key(g), m: machine(g) }))
+    .sort((a, b) => (a.m === b.m ? 0 : a.m < b.m ? -1 : 1) || a.k - b.k || a.i - b.i);
+  // Groups drawn higher than their place within their machine, with a blocked agent: a mark says why they moved.
+  const place = (list) => new Map(list.map((s, at) => [s, list.slice(0, at).filter((x) => x.m === s.m).length]));
+  const before = place([...sorted].sort((a, b) => a.i - b.i)), after = place(sorted);
+  const raised = new Set(sorted.filter((s) => after.get(s) < before.get(s) && rankOf(s.g) === rank.blocked).map((s) => s.g[0].w.id));
   return { rows: sorted.flatMap((s) => s.g), raised };
 }
 
@@ -149,7 +154,14 @@ export function orderGroups(rows, stateOf, mode) {
 // so a row doesn't move away just before a click.
 export function holdOrder(rows, previous) {
   const at = new Map(previous.map((id, i) => [id, i]));
-  return rows.map((r, i) => ({ r, i, k: at.get(r.w.id) ?? Infinity })).sort((a, b) => a.k - b.k || a.i - b.i).map((x) => x.r);
+  let last;
+  const keyed = rows.map((r, i) => {
+    // A new worktree stays under the row it follows (its repo), not at the end.
+    const k = at.get(r.w.id) ?? (r.tree && last !== undefined ? last + 0.5 : Infinity);
+    last = k;
+    return { r, i, k };
+  });
+  return keyed.sort((a, b) => a.k - b.k || a.i - b.i).map((x) => x.r);
 }
 
 // A space nobody touched for a day draws faded. Activity: its tabs' last state change and its
@@ -172,3 +184,28 @@ export function stateCounts(items) {
   for (const i of items) counts[i.state in counts ? i.state : "idle"]++;
   return counts;
 }
+
+// Pull requests (layout option pull_requests): the newest PR for a branch, from `gh pr list --json`.
+export const PR_FIELDS = "number,state,isDraft,headRefName,url,title,statusCheckRollup";
+const FAILED = new Set(["FAILURE", "TIMED_OUT", "CANCELLED", "ACTION_REQUIRED", "STARTUP_FAILURE", "ERROR"]);
+const RUNNING = new Set(["IN_PROGRESS", "QUEUED", "PENDING", "WAITING", "REQUESTED", "EXPECTED"]);
+export function checksOf(rollup) {
+  const states = (rollup ?? []).map((c) => c.conclusion || c.state || c.status).filter(Boolean);
+  if (states.some((s) => FAILED.has(s))) return "failing";
+  if (states.some((s) => RUNNING.has(s))) return "pending";
+  return states.length ? "passing" : null;
+}
+// branch -> { number, kind: open | draft | failing | merged | closed, checks, url, title }; the list comes newest first.
+export function prsByBranch(list) {
+  const out = new Map();
+  for (const p of list ?? []) {
+    if (!p?.headRefName || out.has(p.headRefName)) continue;
+    const checks = checksOf(p.statusCheckRollup);
+    const kind = p.state === "MERGED" ? "merged" : p.state === "CLOSED" ? "closed"
+      : p.isDraft ? "draft" : checks === "failing" ? "failing" : "open";
+    out.set(p.headRefName, { number: p.number, kind, checks, url: p.url, title: p.title ?? "" });
+  }
+  return out;
+}
+// A GitHub remote URL (https or ssh): only these get PR lookups.
+export const isGitHub = (url) => /^(https:\/\/|ssh:\/\/git@|git@)github\.com[/:]/.test(String(url ?? "").trim());
