@@ -34,7 +34,7 @@ Spec of current behavior: `docs/side-tree.md`. Baselines and re-apply notes: `UP
 
 ## Checks before finishing
 
-1. `scripts/sync.sh` then `scripts/check.sh` must print `all checks passed`.
+1. `node scripts/validate.mjs`, then `scripts/sync.sh` and `scripts/check.sh` must print `all checks passed`.
 2. Visual change: `herdr-app shot /tmp/herdr-shot.png` and look at it; say what you could not try.
 3. Surfaces: local and remote machine, wide sidebar and rail (< 160 px), agent states working / blocked / done / idle, paneless sub-agents (`hc run --bg`), worktree vs main checkout, space outside git.
 

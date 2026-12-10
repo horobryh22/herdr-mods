@@ -1,0 +1,35 @@
+name: Propose a mod or layout
+description: An idea for a new item, or a change to an existing one.
+labels: ["proposal"]
+body:
+  - type: markdown
+    attributes:
+      value: This repository is public. Check that what you paste or attach shows nothing private.
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Kind
+      options:
+        - New mod
+        - New layout
+        - Change to an existing item
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What the person sees and does
+      description: The problem it solves, what it shows, how it behaves. A sketch or screenshot helps.
+    validations:
+      required: true
+  - type: textarea
+    id: touches
+    attributes:
+      label: What it needs
+      description: Programs it runs, files it reads, network access, keys. Leave empty if none.
+  - type: checkboxes
+    id: build
+    attributes:
+      label: Building it
+      options:
+        - label: I'd like to send a pull request myself (see CONTRIBUTING.md)

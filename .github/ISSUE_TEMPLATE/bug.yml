@@ -11,6 +11,7 @@ body:
       label: Item
       options:
         - side-tree
+        - Another item
         - Installing or updating
     validations:
       required: true
