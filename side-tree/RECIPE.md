@@ -82,7 +82,7 @@ Built against Herdr desktop 0.1.21.
 
 ## Done when
 
-- `herdr-app check mods/side-tree` passes and `node --test tests/side-tree.test.mjs` is green.
+- `herdr-app check ~/.config/herdr-app/mods/side-tree` passes and `node --test tests/side-tree.test.mjs` is green.
 - `herdr-app do layout.switch '{"name":"side-tree"}'` shows the sidebar with no separate Agents block; `ctrl-shift-l` switches back.
 - A repo `demo` with two worktrees `feat-login` and `fix-bug`, each open as a space, shows one `demo` heading, the main checkout with the `primary` chip, both worktrees indented with the branch icon under it, and no repo name repeated in the rows.
 - A worktree on a branch that differs from its name shows the branch line; one with a detached HEAD shows `detached`; `main`, `master` and `🚀 feat-login` on `feat-login` show none.

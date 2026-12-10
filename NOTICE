@@ -14,5 +14,6 @@ Derived files:
 
 New files (not derived): side-tree/mods/side-tree/{tree,tree-rows}.js, tests/, scripts/.
 
-Icons in side-tree/mods/side-tree/icons/ are copies of icons shipped with Herdr, from Lucide
-(https://lucide.dev), ISC License; see side-tree/mods/side-tree/icons/LICENSE.
+Icons in side-tree/mods/side-tree/icons/ are copies of icons shipped with Herdr (workspace-chrome).
+Glyphs from Lucide (https://lucide.dev) are under the ISC License, see
+side-tree/mods/side-tree/icons/LICENSE; the others are Herdr's, under Apache-2.0.

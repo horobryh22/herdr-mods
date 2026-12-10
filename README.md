@@ -10,7 +10,7 @@ Requires Herdr 0.1.21 or newer.
 
 ## Install
 
-Ask the agent in your Herdr window: "Read AGENTS.md, then add the side-tree layout from github.com/horobryh22/herdr-mods". Or by hand: copy `side-tree/mods/side-tree` into `~/.config/herdr-app/mods/` and `side-tree/layouts/side-tree.json` into `~/.config/herdr-app/layouts/`, then `herdr-app do layout.switch --name side-tree` (`--name main` goes back).
+Ask the agent in your Herdr window: "Add the layout from github.com/horobryh22/herdr-mods/tree/main/side-tree". Or by hand: copy `side-tree/mods/side-tree` into `~/.config/herdr-app/mods/` and `side-tree/layouts/side-tree.json` into `~/.config/herdr-app/layouts/`, then `herdr-app do layout.switch --name side-tree` (`--name main` goes back).
 
 ## Develop
 
