@@ -6,7 +6,7 @@
 import { div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { spaces, machines, panes, run, openOverlay, exec, hc, shared, setShared, watchFolder, window, checking, layoutOptions, appHome } from "herdr";
-import { treeContext, treeGroup, primaryChip, isPrimary, foldedMark, branchLine, foldToggle, spaceStates, prBadge } from "./tree-rows.js"; // ours
+import { treeContext, treeGroup, primaryChip, isPrimary, foldedMark, branchLine, foldToggle, spaceStates, prBadge, spaceCard, withCard } from "./tree-rows.js"; // ours
 import { branchOf, ICON_FILES, ORDERS, orderGroups, holdOrder, PR_FIELDS, prsByBranch, isGitHub } from "./tree.js"; // ours
 
 // Where a space is now: its first terminal's live folder, else where it was made.
@@ -624,7 +624,7 @@ export class SpaceList {
     const emoji = EMOJI.exec(w.name)?.[0];
     const letters = lettersOn();
     const branch = ctx ? branchOf({ w: { name: emoji ? w.name.slice(emoji.length).trim() : w.name }, g }) : null; // ours: second line, part of the row
-    return v_flex()
+    const el = v_flex()
       .relative()
       .id(`space-${w.id}`)
       .px(8)
@@ -664,6 +664,13 @@ export class SpaceList {
           .when(Boolean(ctx), el => el.child(foldToggle(t, ctx, w.id) ?? div())), // ours
       )
       .when(Boolean(branch), (el) => el.child(branchLine(t, branch, tree ? 44 : 24)));
+    // ours: a card with the space's details while the pointer rests on its row (not while dragging).
+    if (!ctx || this.pressed !== null) return el;
+    const hovered = this.cardFor === w.id;
+    return withCard(el.on_hover((on, cx) => {
+      if (on) this.cardFor = w.id; else if (this.cardFor === w.id) this.cardFor = null;
+      cx.notify();
+    }), w.id, hovered ? spaceCard(t, w, g, this.prFor(g), ctx) : null);
   }
 
   // ours: drag-over and drop for a space, moved out of row() so treeGroup can put it on the group.

@@ -1,7 +1,7 @@
 // ours: Tree rows: repo heading, agents under their space, the active space framed.
 
 import { div, svg, image } from "gpui-kit";
-import { v_flex, h_flex } from "gpui-base";
+import { v_flex, h_flex, HoverCard } from "gpui-base";
 import { agents, terminals, focused, run, setAgentOrder, layoutOptions, spaces, shared } from "herdr";
 import { age, appIcon, mark, labelsFor } from "./agents.js";
 import { BREATH, agentTree, repoHeads, reposWithWorktrees, repoKey, topStatus, urgency, monogram, monogramColors, isStale, waitingLong, stateCounts, STALE_MS } from "./tree.js";
@@ -105,6 +105,39 @@ export function prBadge(t, pr) {
     .on_click((_e, cx) => { cx.stop_propagation(); cx.open_url(pr.url); })
     .child(svg("mods/side-tree/icons/git-pull-request.svg").size(10))
     .child(`${pr.number}${pr.kind === "failing" ? " ✕" : ""}`);
+}
+
+// ours: the card a space row opens when the pointer rests on it: where it is, its PR, its agents.
+// Built only for the row under the pointer (the card's content is part of every render).
+const STATE_WORD = { blocked: "needs you", done: "done", working: "working", idle: "idle" };
+export function spaceCard(t, w, g, pr, ctx) {
+  const items = ctx.bySpace.get(w.id) ?? [];
+  const line = (...parts) => h_flex().gap(6).items_center().min_w(0).text_color(t.muted).children(parts.filter(Boolean));
+  const where = g ? [g.name, g.branch && g.branch !== "(detached)" ? g.branch : "detached"].join(" · ") : w.folder || "~";
+  const sync = g && (g.ahead || g.behind) ? [g.ahead ? `↑${g.ahead}` : "", g.behind ? `↓${g.behind}` : ""].filter(Boolean).join(" ") : "";
+  const changed = Math.max(0, ...(w.tabs ?? []).map((x) => x.changed_at ?? 0), ...items.map((i) => i.agent.since ?? 0));
+  return v_flex().w(280).px(11).py(9).gap(5).rounded(9).bg(t.popover ?? t.chrome).border_1().border_color(t.border).shadow_lg()
+    .text_size(12).text_color(t.foreground)
+    .child(h_flex().gap(6).items_center()
+      .child(div().flex_1().min_w(0).truncate().font_semibold().child(w.name))
+      .when(Boolean(w.machine), (el) => el.child(div().flex_none().text_size(11).text_color(t.dim).child(w.machine))))
+    .child(line(svg("mods/side-tree/icons/git-branch.svg").size(11).flex_none(), div().flex_1().min_w(0).truncate().child(where),
+      sync && div().flex_none().text_size(11).child(sync)))
+    .when(Boolean(pr), (el) => el.child(line(svg("mods/side-tree/icons/git-pull-request.svg").size(11).flex_none(),
+      div().flex_1().min_w(0).truncate().child(`#${pr.number} ${pr.title}`),
+      div().flex_none().text_size(11).text_color(t.dim).child(pr.kind === "open" && pr.checks ? `checks ${pr.checks}` : pr.kind))))
+    .when(items.length > 0, (el) => el.child(div().h(1).my(2).bg(t.border)).children(items.map((i) => h_flex().gap(7).items_center()
+      .child(mark(t, i.state, true))
+      .child(div().flex_1().min_w(0).truncate().child(agentTitle(i.agent, ctx.labels.get(i.agent.address))))
+      .when(i.helpers.length > 0, (row) => row.child(div().flex_none().text_size(11).text_color(t.dim).child(`+${i.helpers.length}`)))
+      .child(div().flex_none().text_size(11).text_color(i.state === "blocked" ? t.blocked : t.dim)
+        .child(`${STATE_WORD[i.state] ?? i.state}${i.agent.since == null ? "" : ` · ${age(ctx.now - i.agent.since)}`}`)))))
+    .when(changed > 0, (el) => el.child(div().text_size(11).text_color(t.dim).child(`Last change ${age(ctx.now - changed)} ago`)));
+}
+
+export function withCard(row, id, card) {
+  return HoverCard.new(`tree-card-${id}`).anchor("top_left").open_delay(700).close_delay(120).trigger(row)
+    .when(Boolean(card), (el) => el.content(card));
 }
 
 export const isPrimary = (ctx, r) => Boolean(ctx && r.g && !r.tree && !r.g.linked && ctx.trees.has(repoKey(r)));
