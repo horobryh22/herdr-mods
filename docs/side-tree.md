@@ -14,7 +14,10 @@ Clone of shipped `sheet-side` 0.1.21. Same parts (`props.part`: `top`, `spaces`,
 - Active space: one frame (border only, so row hover stays visible); inactive groups get a transparent border of the same size so rows never shift.
 - Folded machine header shows the most urgent non-idle agent mark.
 - Agent row: a 22 px tile tinted by status with the program icon and a corner status badge (dot; working breathes in opacity, `BREATH` in `tree.js`, also used by `mark()`); blocked also gets the "!" pill.
-- Space fold: chevron at the row end when the space has agents; folded it shows their count and top status. Stored in localStorage `tree.folded` (written only on click).
+- Space fold: chevron at the row end when the space has agents; folded it shows a count pill per state (blocked, done, working), or the plain count when all idle. Stored in localStorage `tree.folded` (written only on click).
+- Project icon in the repo heading: picked (`shared("repo.icons")`, keyed by repo key `[machine, commonDir]`) > repo logo (`ICON_FILES`, local only, copied by `COPY_ICON` to `cache/side-tree/icons`, once per repo per run) > monogram (`monogram`, `monogramColors`). Option `project_icons`.
+- Status order: `orderGroups` in `grouped()` after `ordered()`, per machine, drawing only (never `space.move`); drag off when not manual; `holdOrder` while hovered. Mode: `shared("spaces.order")` > option `order` > manual.
+- Fade (`isStale`, option `fade_idle`, localStorage `tree.seen`), long wait (`waitingLong`, 5 min), PR badges (`refreshPrs`, option `pull_requests`, off by default), details card (`spaceCard` in a `HoverCard`, built only for the hovered row), Dock badge and `next-blocked` (spaces copy only, `main.js`).
 - Rail (< 160 px) is the shipped `compact()` path.
 - Icons are local copies in `icons/` (from `workspace-chrome`).
 
@@ -24,4 +27,4 @@ Pins, priority / Needs-you sorting and the "N need you" count, the manual helper
 
 ## Where our code is
 
-`tree.js` (pure, tested in `tests/side-tree.test.mjs`), `tree-rows.js` (views). Hooks marked `// ours:` in `spaces.js` (imports, `grouped`, `row`, `dropZone` moved out of `row` so the whole group is a drop target, `gitTail`, machine header), `agents.js` (exports, `labelsFor` params), `main.js` (repaint timer).
+`tree.js` (pure, tested in `tests/*.test.mjs`), `tree-rows.js` (views). Hooks marked `// ours:` in `spaces.js` (imports, icon copy, order and PR helpers, `grouped`, `row`, `dropZone` moved out of `row` so the whole group is a drop target, `gitTail`, machine header), `agents.js` (exports, `labelsFor` params), `main.js` (repaint timer, order button, `next-blocked`, Dock badge), `menus.js` (Project icon…).

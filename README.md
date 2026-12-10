@@ -8,9 +8,18 @@ The screenshot uses Herdr's default dark theme (graphite). The layout sets no th
 
 | Item | What |
 |---|---|
-| [`side-tree`](side-tree) | Layout with a sidebar that shows one tree: machine > repo > worktree > agents > sub-agents |
+| [`side-tree`](side-tree) | Layout with a sidebar that shows one tree: machine > repo > worktree > agents > sub-agents, with project icons, an order by who needs you, PR badges and a Dock badge |
 
-Requires Herdr 0.1.21 or newer. Like the shipped sidebar, side-tree runs `git` (branch and worktree info) and `hc` (machine list) and watches each space's git folder for changes; it makes no network calls.
+Requires Herdr 0.1.21 or newer.
+
+What side-tree runs and writes:
+
+- Like the shipped sidebar: `git` (branch and worktree info) and `hc` (machine list), and it watches each space's git folder for changes.
+- Project icons: once per repo per run, a small `sh` script looks for a logo file in the repo (favicon, logo, `.idea/icon.svg`) and copies it into `~/.config/herdr-app/cache/side-tree/icons` (`.ico` converted with macOS `sips`). Turn it off with the layout option Project icons: Letters or Off. If you keep `~/.config/herdr-app` in a dotfiles repo, ignore `cache/`.
+- Pull request badges, off by default: when you turn on the layout option Pull requests, it runs `gh pr list` for repos with a github.com remote every two minutes while the window is in front. That is the only part that uses the network, and it sends branch queries to GitHub with your `gh` login.
+- The Dock badge (on by default) shows how many agents need you; the palette entry "Next agent that needs you" jumps to the next one.
+
+Layout options (Settings > Look): Project icons, Space order, Fade idle spaces, Pull requests, Dock badge, plus the shipped ones.
 
 ## Install
 
