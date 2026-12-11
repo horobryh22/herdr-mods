@@ -16,10 +16,8 @@ Inside the list, with an example repo `demo` that has a main checkout and two wo
 ```
 This computer                              (only when other machines exist)
 ▌[DM] demo                                 repo heading with its icon; bar: raised by the order
-┌───────────────────────────────────────┐  active space: framed
-│ ■ demo                  [primary] ⌄   │
-│   [tile] claude   Refactor auth   4m  │
-└───────────────────────────────────────┘
+▏ ■ demo                  [primary] ⌄   active space: accent bar at its left
+▏   [tile] claude   Refactor auth   4m
     ⑂ feat-login              ↑2 [⑂ 14] ⌄  PR badge (option pull_requests)
       [tile] codex  Add login form   <1m
         └ ◌ ⚙ tests                        helper started by that agent
@@ -35,7 +33,7 @@ Other                                      heading for non-git spaces after a re
 - **Branch line**: a second line inside the space row, 16px high, indented 24px (44px for a worktree), 11px `git-branch` icon and the branch in 11.5px `dim`. Shown only when the branch says something the name does not: hidden for `main`, `master` and a branch equal to the row's label (case-insensitive, leading emoji ignored); `detached` when HEAD is detached (git reports `(detached)`).
 - **Agent row (32px, radius 7)**: indented 30px under a main checkout, 50px under a worktree. A 22px tile with radius 7 holds the program icon (13px). The tile is tinted by status: background is the status color at 20% alpha (`33`), border 1px at 30% (`4d`), using theme tokens `working`, `blocked`, `done`; idle is plain `hover` with no border. In the tile's bottom-right corner sits an 11px `chrome` disc with a status dot: working is a 6px `working` dot breathing in opacity; blocked a 6px `blocked` dot; done a 5px `done` dot; idle has no badge. A blocked agent also gets the shipped `!` pill (18px, `blocked` at 15% behind `blocked` text, 10.5px semibold). Blocked for more than 5 minutes, its tile border turns 2px `blocked` and its age turns `blocked`, medium. Then the title in 12.5px (`muted` when idle and not focused, else `foreground`): the shipped tab/pane label, or the program name when the label is only a number. At the right, a 30px column with the age since the agent's last state change (`<1m`, `4m`, `3h`, `2d`) in 11px `dim`, blank when unknown. The focused agent's row has the `selected` background.
 - **Helper row (24px)**: a sub-agent (a terminal whose `parent` is that agent, for example one started with `hc run --bg`) nests 14px further in, with tree guide lines (9px wide, 1.5px `input` lines, the branch corner rounded 6px), its status mark (hollow ring when idle or unknown), its 13px program icon and its name (or template, program, address) in 12px, `muted`, `foreground` when it is the one shown. Helpers of helpers nest again.
-- **Active space**: the whole group (space row, its agents, helpers) is framed by a 1px `border` line with radius 9 and 3px padding. Frame only, no fill, so hover on rows inside stays visible. Inactive groups get the same border in transparent, so nothing shifts when the active space changes.
+- **Active space**: a 2px `accent` bar (radius 1) at the left edge of the whole group (space row, its agents, helpers), 6px from its top and bottom; the group keeps 4px padding either way (the old 3px plus the old 1px border), so nothing shifts when the active space changes. No frame (a full border on a folded single row read as a stuck hover) and no fill, so hover on rows inside stays visible.
 - **Faded space**: a space whose agents are all idle (or that has none), not shown, with no tab change and no agent report for 24 hours draws its box at 50% opacity (layout option `fade_idle`). Its repo heading stays.
 - **Raised mark**: a group the order moved up because an agent in it is blocked gets a 2px `blocked` bar along its left edge.
 - **Other heading**: spaces outside git drawn right after a repo's rows (same machine) get a 24px heading `Other` in 11.5px medium `dim`, so they don't read as part of that repo.
@@ -88,7 +86,7 @@ Built against Herdr desktop 0.1.21.
 - **Icon cache outside `mods/`.** Saving a file under `mods/<name>/` reloads the mod; logos go to `<app home>/cache/side-tree/icons`, named by content so a changed logo is a new path (an image path that was drawn isn't drawn again from new bytes). `image()` takes paths relative to the app home.
 - **Commands reach shown copies only.** Only the `spaces` copy listens with `nextCommand()` and sets the badge; with the sidebar hidden (`sidebar_button: hide`) the command does nothing. The chevron stops propagation on mouse down and click so it does not select or drag the space.
 - **Drop target is the group.** With agents under a space, a drop zone on the space row alone leaves most of the group dead; put `dropZone` on the group and keep it off the row when `ctx` is set. Drops stay within one machine.
-- **Frame, not fill.** The active space must not get the `selected` fill in the tree (the frame says it); otherwise hover on its rows disappears. Inactive groups need the transparent border or rows shift by 1px.
+- **Bar, not fill.** The active space must not get the `selected` fill in the tree (the bar says it); otherwise hover on its rows disappears. The bar is absolute, so groups keep the same box and rows never shift.
 - **Copies, not symlinks.** Herdr writes its shipped mods again on every start and does not reload a mod from a symlinked folder: copy the mod and its icons, never link to `sheet-side` or `workspace-chrome`.
 - **Rename every path.** Icon paths and `openOverlay({mod: ...})` must name `side-tree`, or menus and icons open the shipped `sheet-side`.
 - **Layout option text.** The inherited `helpers` option description is rewritten for the tree: side-tree has no per-agent helper folds, only the layout-wide choice.
@@ -102,7 +100,7 @@ Built against Herdr desktop 0.1.21.
 - A worktree on a branch that differs from its name shows the branch line; one with a detached HEAD shows `detached`; an unnamed worktree space is labelled by its branch; a submodule is not a worktree; a space outside git after a repo sits under `Other`; `main`, `master` and `🚀 feat-login` on `feat-login` show none.
 - An agent working shows a tinted tile with a breathing dot; waiting for input shows the `blocked` tile, dot and `!` pill; finished in another space shows the `done` dot until you look at it, then an untinted idle tile. The age column counts up.
 - `hc run --bg` from an agent's terminal adds a helper row nested under that agent with a guide line; with layout option `helpers` set to `folded` it is hidden unless it is blocked.
-- Clicking an agent row focuses its pane; the active space has a border frame and no fill.
+- Clicking an agent row focuses its pane; the active space has an accent bar at its left and no fill.
 - Folding a space with the chevron shows its count and top status, survives a Herdr restart, and `agent.next` then skips its agents.
 - Dragging a space onto another group on the same machine moves it.
 - Folding the sidebar to under 160px shows the shipped rail, and `agent.next`/`agent.prev` still follow the tree order.

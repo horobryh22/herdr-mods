@@ -650,7 +650,7 @@ export class SpaceList {
       .flex_none()
       .justify_center()
       .rounded(7)
-      // ours: inside the group frame the active row needs no fill of its own.
+      // ours: inside the tree the active group's accent bar says it, so the row needs no fill.
       .when(on && !ctx, (el) => el.bg(t.selected))
       .when(!on, (el) => el.hover((s) => s.bg(t.hover)))
       .when(this.pressed === w.id && this.over !== w.id, (el) => el.opacity(0.5))

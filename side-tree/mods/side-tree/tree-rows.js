@@ -1,4 +1,4 @@
-// ours: Tree rows: repo heading, agents under their space, the active space framed.
+// ours: Tree rows: repo heading, agents under their space, the active space marked by an accent bar.
 
 import { div, svg, image } from "gpui-kit";
 import { v_flex, h_flex, HoverCard } from "gpui-base";
@@ -252,7 +252,7 @@ function helperRow(t, parent, { terminal: k, status, lines }, ctx, indent) {
       .child(k.name || k.template || k.program?.name || k.address));
 }
 
-// One space as one list child: [repo heading] + [space row + its agents], framed when active.
+// One space as one list child: [repo heading] + [space row + its agents], marked by an accent bar when active.
 // One child per space keeps the list's scroll-to-active index right.
 export function treeGroup(t, r, spaceRow, ctx) {
   const indent = r.tree ? 50 : 30; // status mark under the space name
@@ -265,13 +265,13 @@ export function treeGroup(t, r, spaceRow, ctx) {
       ...(ctx.foldHelpers && !item.helpers.some((h) => h.status === "blocked") ? []
         : item.helpers.map((h) => helperRow(t, item.agent.address, h, ctx, indent + 14))),
     ]));
-  const framed = r.w.active
-    ? body.p(3).rounded(9).border_1().border_color(t.border)
-    : body.p(3).border_1().border_color("#00000000"); // same box either way: rows don't shift
+  // The active space: an accent bar at its left edge (a full frame read as a stuck hover); same box either way.
+  const marked = body.relative().p(4) // 4 = old 3px padding + 1px border: rows keep their place
+    .when(Boolean(r.w.active), (el) => el.child(div().absolute().left(0).top(6).bottom(6).w(2).rounded(1).bg(t.accent)));
   return v_flex().id(`tree-space-${r.w.id}`).flex_none().relative()
     // Moved up by the status order because an agent in it needs you: a thin bar says why.
     .when(Boolean(ctx.raised?.has(r.w.id)), (el) => el.child(div().absolute().left(-6).top(ctx.heads.has(r.w.id) || ctx.others.has(r.w.id) ? 10 : 6).bottom(6).w(3).rounded(2).bg(t.blocked)))
     .when(ctx.heads.has(r.w.id), (el) => el.child(repoHeading(t, ctx, r.g)))
     .when(ctx.others.has(r.w.id), (el) => el.child(otherHeading(t)))
-    .child(framed.my(1).when(ctx.stale.has(r.w.id), (el) => el.opacity(0.5)));
+    .child(marked.my(1).when(ctx.stale.has(r.w.id), (el) => el.opacity(0.5)));
 }
