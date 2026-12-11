@@ -61,6 +61,7 @@ export class SidebarMenu {
     this.colors = false;
     this.focus = cx.focus_handle();
     this.focus.focus();
+    if (options.menu === "repo") { this.repo = options.repo; return; } // ours: the project heading's menu
     if (options.menu !== "space") {
       this.scroll = ScrollHandle.new();
       cx.spawn(async cx => {
@@ -134,6 +135,26 @@ export class SidebarMenu {
     ];
   }
 
+  // ours: the project heading's menu. Name and icon belong to the mod (repo.names, repo.icons), not the folder.
+  repoItems() {
+    const { repo, name } = this.options;
+    const named = shared("repo.names")?.[repo];
+    return [
+      { label: "Rename project…", icon: "square-pen", action: () => {
+        closeOverlay(props().overlay);
+        openOverlay({ mod: "side-tree", kind: "dialog", width: 400, height: 240, props: { rename: "repo", repo, name } });
+      } },
+      ...(named ? [{ label: `Reset name to ${name}`, icon: "rotate-ccw", action: () => {
+        const names = { ...(shared("repo.names") ?? {}) };
+        delete names[repo];
+        setShared("repo.names", names);
+        closeOverlay(props().overlay);
+      } }] : []),
+      ...(iconMode() !== "off" ? [{ label: "Project icon…", icon: "image", action: () => this.pickIcon() }] : []),
+      ...(shared("repo.icons")?.[repo] ? [{ label: "Reset project icon", icon: "rotate-ccw", action: () => this.setIcon(null) }] : []),
+    ];
+  }
+
   pickIcon() {
     const repo = this.repo;
     closeOverlay(props().overlay);
@@ -159,7 +180,7 @@ export class SidebarMenu {
   }
 
   render(t) {
-    const menu = this.options.menu === "space" ? this.spaceItems() : this.machines();
+    const menu = this.options.menu === "space" ? this.spaceItems() : this.options.menu === "repo" ? this.repoItems() : this.machines(); // ours: repo
     const selected = shared("space.colors")?.[this.options.space] ?? DEFAULT_COLOR;
     return v_flex().id("sheet-side-menu").track_focus(this.focus).w_full().min_h(0).p(5).bg(t.popover).text_size(12.8)
       .when(Boolean(this.scroll) && menu.length > 9, el => el.h(300).overflow_y_scrollbar().mode("hover").track_scroll(this.scroll))

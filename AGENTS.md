@@ -31,6 +31,7 @@ Spec of current behavior: `docs/side-tree.md`. Baselines and re-apply notes: `UP
 | `space.colors`, `machines.folded` | shipped sheet-side (shared with side-tree on purpose) | same colors in Picker |
 | `setAgentOrder` (one global order) | side-tree on every render | another mod that also sets it fights; last painter wins |
 | `tree.folded` (localStorage) | side-tree | folded space ids |
+| `repo.icons`, `repo.names` | side-tree | project icon and name per repo key `[machine, commonDir]`; the folder is never renamed |
 
 ## Checks before finishing
 

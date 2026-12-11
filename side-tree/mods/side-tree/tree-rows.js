@@ -4,7 +4,7 @@ import { div, svg, image } from "gpui-kit";
 import { v_flex, h_flex, HoverCard } from "gpui-base";
 import { agents, terminals, focused, run, setAgentOrder, layoutOptions, spaces, shared } from "herdr";
 import { age, appIcon, mark, labelsFor } from "./agents.js";
-import { BREATH, agentTree, repoHeads, otherHeads, reposWithWorktrees, repoKey, topStatus, urgency, monogram, monogramColors, isStale, waitingLong, stateCounts, STALE_MS } from "./tree.js";
+import { BREATH, agentTree, repoHeads, otherHeads, guidedRows, labelsFor as rowLabels, repoKey, repoLabel, topStatus, urgency, monogram, monogramColors, isStale, waitingLong, stateCounts, STALE_MS } from "./tree.js";
 
 // Everything the rows need, read once per render of the list. Runs in the rail too,
 // so agent.next / agent.prev always follow the order the tree shows.
@@ -14,19 +14,29 @@ export function treeContext(rows, ps, sp, collapsed = false, icons = {}) {
   const folded = foldedSpaces();
   setAgentOrder(rows.filter((r) => !folded.has(r.w.id)).flatMap((r) => (bySpace.get(r.w.id) ?? []).map((i) => i.agent.address)));
   if (collapsed) return null; // the rail needs only the order
+  const heads = repoHeads(rows), others = otherHeads(rows);
   return {
     bySpace, listed, now: Date.now(),
     labels: labelsFor(list, ps, sp),
     shown: focused()?.agent,
-    heads: repoHeads(rows),
-    others: otherHeads(rows), ps,
-    trees: reposWithWorktrees(rows),
+    heads, others, ps,
+    guided: guidedRows(rows, heads, others), // ours: rows right of a heading's guide line
+    rowLabels: rowLabels(rows), // ours: branch labels, numbered when two would read the same
     foldHelpers: layoutOptions().helpers === "folded",
     folded,
     icons, picked: shared("repo.icons") ?? {}, iconMode: layoutOptions().project_icons ?? "auto",
+    names: shared("repo.names") ?? {}, // ours: project names picked from the heading's menu
+    repoSpaces: countBy(rows, repoKey),
+    projectOf: new Map(rows.filter((r) => r.g).map((r) => [r.w.id, repoLabel(r.g, shared("repo.names") ?? {})])),
     stale: staleSpaces(sp, list, bySpace),
   };
 }
+
+const countBy = (rows, key) => {
+  const counts = new Map();
+  for (const r of rows) { const k = key(r); if (k) counts.set(k, (counts.get(k) ?? 0) + 1); }
+  return counts;
+};
 
 // Each space's most urgent agent state (helpers included), for the status order.
 export function spaceStates() {
@@ -111,10 +121,11 @@ export function prBadge(t, pr) {
 // ours: the card a space row opens when the pointer rests on it: where it is, its PR, its agents.
 // Built only for the row under the pointer (the card's content is part of every render).
 const STATE_WORD = { blocked: "needs you", done: "done", working: "working", idle: "idle" };
-export function spaceCard(t, w, g, pr, ctx, name = w.name, folder = w.folder) {
+export function spaceCard(t, w, g, pr, ctx, name = w.name, folder = w.folder, nogit = true) {
   const items = ctx.bySpace.get(w.id) ?? [];
   const line = (...parts) => h_flex().gap(6).items_center().min_w(0).text_color(t.muted).children(parts.filter(Boolean));
-  const where = g ? [g.name, g.branch && g.branch !== "(detached)" ? g.branch : "detached"].join(" · ") : folder || "~";
+  const where = g ? [repoLabel(g, ctx.names), g.branch && g.branch !== "(detached)" ? g.branch : "detached"].join(" · ") : folder || "~";
+  const kind = g ? KIND[g.linked ? "worktree" : "main"] : nogit ? KIND.plain : null; // ours: what the folder is; none while git is pending
   const sync = g && (g.ahead || g.behind) ? [g.ahead ? `↑${g.ahead}` : "", g.behind ? `↓${g.behind}` : ""].filter(Boolean).join(" ") : "";
   const changed = Math.max(0, ...(w.tabs ?? []).map((x) => x.changed_at ?? 0), ...items.map((i) => i.agent.since ?? 0));
   return v_flex().w(280).px(11).py(9).gap(5).rounded(9).bg(t.popover ?? t.chrome).border_1().border_color(t.border).shadow_lg()
@@ -122,6 +133,8 @@ export function spaceCard(t, w, g, pr, ctx, name = w.name, folder = w.folder) {
     .child(h_flex().gap(6).items_center()
       .child(div().flex_1().min_w(0).truncate().font_semibold().child(name))
       .when(Boolean(w.machine), (el) => el.child(div().flex_none().text_size(11).text_color(t.dim).child(w.machine))))
+    .when(Boolean(kind), (el) => el.child(line(svg(`mods/side-tree/icons/${kind.icon}.svg`).size(11).flex_none(), div().flex_none().child(kind.says.replace(/^Space /, "")),
+      div().flex_1().min_w(0).truncate().text_size(11).text_color(t.dim).child(shortPath(g?.top ?? folder)))))
     .child(line(svg("mods/side-tree/icons/git-branch.svg").size(11).flex_none(), div().flex_1().min_w(0).truncate().child(where),
       sync && div().flex_none().text_size(11).child(sync)))
     .when(Boolean(pr), (el) => el.child(line(svg("mods/side-tree/icons/git-pull-request.svg").size(11).flex_none(),
@@ -136,21 +149,18 @@ export function spaceCard(t, w, g, pr, ctx, name = w.name, folder = w.folder) {
     .when(changed > 0, (el) => el.child(div().text_size(11).text_color(t.dim).child(`Last change ${age(ctx.now - changed)} ago`)));
 }
 
+const shortPath = (p) => String(p ?? "").replace(/^\/(Users|home)\/[^/]+/, "~");
+
 export function withCard(row, id, card) {
   return HoverCard.new(`tree-card-${id}`).anchor("top_left").open_delay(700).close_delay(120).trigger(row)
     .when(Boolean(card), (el) => el.content(card));
 }
-
-export const isPrimary = (ctx, r) => Boolean(ctx && r.g && !r.tree && !r.g.linked && ctx.trees.has(repoKey(r)));
 
 // The most urgent agent among some rows: a folded machine still says when one needs you.
 export const foldedMark = (t, ctx, rows) => {
   const state = topStatus(rows.flatMap((r) => (ctx.bySpace.get(r.w.id) ?? []).map((i) => i.state)));
   return state && state !== "idle" ? mark(t, state, true) : null;
 };
-
-export const primaryChip = (t) => div().flex_none().px(5).h(16).rounded(4).border_1().border_color(t.border)
-  .text_size(10).text_color(t.dim).flex().items_center().child("primary");
 
 // The sidebar is dark when its background is: monogram colors follow.
 const isDark = (t) => {
@@ -170,19 +180,48 @@ export function projectIcon(t, ctx, g, size = 16) {
     .text_size(letters.length > 1 ? size * 0.53 : size * 0.62).font_bold().text_color(fg).child(letters);
 }
 
-const repoHeading = (t, ctx, g) => h_flex().h(24).mt(6).mb(1).px(8).gap(8).flex_none().items_center()
-  .text_size(ctx.iconMode === "off" ? 11.5 : 12).font_medium().text_color(ctx.iconMode === "off" ? t.dim : t.muted)
-  .when(ctx.iconMode !== "off", (el) => el.child(projectIcon(t, ctx, g)))
-  .child(div().flex_1().min_w(0).truncate().child(g.name));
+// The repo's folder from its key (the common git dir, `.git` dropped).
+const repoFolder = (g) => { try { return JSON.parse(g.repo)[1].replace(/\/\.git$/, ""); } catch { return g.name; } };
+const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
-// ours: spaces outside git after a repo group get their own heading, so they don't read as part of it.
-const otherHeading = (t) => h_flex().h(24).mt(6).mb(1).px(8).flex_none().items_center()
-  .text_size(11.5).font_medium().text_color(t.dim).child("Other");
+// The project: a git repo, not a space. Its name and icon are the mod's own (repo.names, repo.icons),
+// set from its menu; the folder stays as it is.
+const repoHeading = (t, ctx, r) => {
+  const g = r.g, name = repoLabel(g, ctx.names);
+  const count = ctx.repoSpaces.get(repoKey(r)) ?? 1;
+  return h_flex().id(`tree-repo-${r.w.id}`).h(24).mt(6).mb(1).px(8).gap(8).flex_none().items_center().rounded(6)
+    .text_size(ctx.iconMode === "off" ? 11.5 : 12).font_medium().text_color(ctx.iconMode === "off" ? t.dim : t.muted)
+    .hover((s) => s.bg(t.hover))
+    .tooltip(`Project (git repo) · ${repoFolder(g)} · ${plural(count, "space")} open${name !== g.name ? ` · folder ${g.name}` : ""}`)
+    .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+    .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); ctx.repoMenu?.(r.w, g, cx); })
+    .when(ctx.iconMode !== "off", (el) => el.child(projectIcon(t, ctx, g)))
+    .child(div().flex_1().min_w(0).truncate().child(name));
+};
 
-export const branchLine = (t, text, indent) => h_flex().h(16).pl(indent).pr(8).gap(5).flex_none().items_center()
+// ours: spaces outside git get their own heading once the machine shows a repo.
+const otherHeading = (t, id) => h_flex().id(`tree-no-repo-${id}`).h(24).mt(6).mb(1).px(8).flex_none().items_center()
+  .text_size(11.5).font_medium().text_color(t.dim).tooltip("Spaces whose folder is not in a git repo").child("No repo");
+
+// ours: a space row's mark says what its folder is. Main checkout: a branch; worktree: a fork;
+// outside git: a terminal. Only a worktree takes the space's color; the shape says the kind on its own.
+const KIND = {
+  main: { icon: "git-branch", says: "Space in the main checkout" },
+  worktree: { icon: "git-fork", says: "Space in a worktree" },
+  plain: { icon: "square-terminal", says: "Space outside git" },
+};
+export function spaceMark(t, id, kind, fill, where) {
+  const k = KIND[kind];
+  return h_flex().id(`space-kind-${id}`).w(15).flex_none().items_center().justify_center()
+    .tooltip([k.says, ...where].filter(Boolean).join(" · "))
+    .child(svg(`mods/side-tree/icons/${k.icon}.svg`).size(14).text_color(kind === "worktree" ? fill : t.dim)); // ours: color only on worktrees
+}
+
+// ours: plain text under the label (no icon: the fork mark already means "worktree", a second
+// branch-like glyph read as the same thing).
+export const branchLine = (t, text, indent) => h_flex().h(16).pl(indent).pr(8).flex_none().items_center()
   .text_size(11.5).text_color(t.dim)
-  .child(svg("mods/side-tree/icons/git-branch.svg").size(11).flex_none())
-  .child(div().flex_1().min_w(0).truncate().child(text));
+  .child(div().flex_1().min_w(0).truncate().child(text === "detached" ? "detached HEAD" : text));
 
 // Agent tile: the program icon on a tile tinted by status, a small status badge at its corner.
 const TILE = 22;
@@ -227,7 +266,7 @@ function agentRow(t, item, ctx, indent) {
 
   return h_flex().id(`tree-agent-${a.address}`).h(32).pl(indent).pr(10).gap(6).rounded(7).flex_none().items_center()
     .when(a.focused, (el) => el.bg(t.selected)).hover((s) => s.bg(t.hover)).cursor_pointer()
-    .tooltip([a.space_name, a.tab_name].filter(Boolean).join(" · "))
+    .tooltip([ctx.projectOf.get(a.space), a.space_name, a.tab_name].filter(Boolean).join(" / ")) // ours: project / space / tab
     .on_click(() => run("pane.focus", { pane: a.pane }))
     .child(agentTile(t, a.program, state, long))
     .when(state === "blocked", (el) => el.child(mark(t, "blocked", true)))
@@ -255,7 +294,7 @@ function helperRow(t, parent, { terminal: k, status, lines }, ctx, indent) {
 // One space as one list child: [repo heading] + [space row + its agents], marked by an accent bar when active.
 // One child per space keeps the list's scroll-to-active index right.
 export function treeGroup(t, r, spaceRow, ctx) {
-  const indent = r.tree ? 50 : 30; // status mark under the space name
+  const indent = 30; // ours: every space of a repo sits at one level; its mark says main or worktree
   const items = ctx.bySpace.get(r.w.id) ?? [];
   const body = v_flex().flex_none().gap(1)
     .child(spaceRow)
@@ -271,7 +310,19 @@ export function treeGroup(t, r, spaceRow, ctx) {
   return v_flex().id(`tree-space-${r.w.id}`).flex_none().relative()
     // Moved up by the status order because an agent in it needs you: a thin bar says why.
     .when(Boolean(ctx.raised?.has(r.w.id)), (el) => el.child(div().absolute().left(-6).top(ctx.heads.has(r.w.id) || ctx.others.has(r.w.id) ? 10 : 6).bottom(6).w(3).rounded(2).bg(t.blocked)))
-    .when(ctx.heads.has(r.w.id), (el) => el.child(repoHeading(t, ctx, r.g)))
-    .when(ctx.others.has(r.w.id), (el) => el.child(otherHeading(t)))
-    .child(marked.my(1).when(ctx.stale.has(r.w.id), (el) => el.opacity(0.5)));
+    .when(ctx.heads.has(r.w.id), (el) => el.child(repoHeading(t, ctx, r)))
+    .when(ctx.others.has(r.w.id), (el) => el.child(otherHeading(t, r.w.id)))
+    .child(underHeading(t, ctx, r, marked.my(1).when(ctx.stale.has(r.w.id), (el) => el.opacity(0.5))));
 }
+
+// ours: under a heading (project or No repo) the spaces move right of a thin guide line that runs
+// from the heading's icon down through its spaces, so the group reads as one block. Consecutive
+// spaces' lines join; a row outside any heading's block (no repo on its machine, git check pending)
+// does not move.
+function underHeading(t, ctx, r, body) {
+  if (!ctx.guided.has(r.w.id)) return body;
+  return div().relative().pl(GUIDE_INDENT)
+    .child(div().absolute().left(15).top(0).bottom(0).w(1).bg(t.border))
+    .child(body);
+}
+const GUIDE_INDENT = 14;

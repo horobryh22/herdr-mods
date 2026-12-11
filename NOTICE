@@ -12,6 +12,9 @@ Derived files:
   (sidebar blocks use `side-tree`, the `agents` block is removed,
   the `helpers` option description is reworded).
 
+- side-tree/mods/side-tree/repo-name.js: the dialog view adapted from the shipped mod `prompt`
+  0.1.21 (defaults/mods/prompt), saving a project name instead of running a command.
+
 New files (not derived): side-tree/mods/side-tree/{tree,tree-rows}.js, tests/, scripts/.
 
 Icons in side-tree/mods/side-tree/icons/ are copies of icons shipped with Herdr (workspace-chrome).

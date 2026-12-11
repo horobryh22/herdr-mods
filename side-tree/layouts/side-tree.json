@@ -226,26 +226,6 @@
         }
       ]
     },
-    "order": {
-      "kind": "choice",
-      "label": "Space order",
-      "description": "How the sidebar orders spaces. Needs you first: a repo or space with a blocked agent moves to the top. By status: blocked, done, working, idle. Both only change how the list is drawn (dragging is off while one is on); the button next to + switches it.",
-      "default": "manual",
-      "choices": [
-        {
-          "value": "manual",
-          "label": "Manual"
-        },
-        {
-          "value": "attention",
-          "label": "Needs you first"
-        },
-        {
-          "value": "status",
-          "label": "By status"
-        }
-      ]
-    },
     "fade_idle": {
       "kind": "choice",
       "label": "Fade idle spaces",
