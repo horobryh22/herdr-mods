@@ -61,39 +61,77 @@ export function repoHeads(rows) {
   return heads;
 }
 
-// Repos that show worktrees nested under their main checkout (they get the "primary" chip).
-export const reposWithWorktrees = (rows) => new Set(rows.filter((r) => r.tree && r.g).map(repoKey));
 export { repoKey };
 
-// Which space rows open the "Other" group: the first non-git row after a git row, per machine.
+// Which space rows open the "No repo" group: the first non-git row of each run, per machine, once
+// that machine shows any repo (without repos the heading says nothing).
 // A row whose git check is pending or unsure (nogit === false) is not counted as outside git.
 export function otherHeads(rows) {
   const heads = new Set();
-  const lastGit = new Map(); // machine -> was its previous row in git
+  const withRepo = new Set(rows.filter((r) => r.g).map((r) => r.w.machine ?? null));
+  const lastOut = new Map(); // machine -> was its previous row outside git
   for (const r of rows) {
     const machine = r.w.machine ?? null;
-    if (!r.g && r.nogit !== false && lastGit.get(machine)) heads.add(r.w.id);
-    lastGit.set(machine, Boolean(r.g));
+    const out = !r.g && r.nogit !== false;
+    if (out && withRepo.has(machine) && !lastOut.get(machine)) heads.add(r.w.id);
+    lastOut.set(machine, out);
   }
   return heads;
+}
+
+// Which space rows sit in a heading's block (moved right of its guide line): a row that opens a
+// heading, or one that continues the block above it on the same machine (same repo, or outside git
+// under a No repo heading). Pending rows and non-git rows on a machine without repos stay out.
+export function guidedRows(rows, heads, others) {
+  const out = new Set();
+  const last = new Map(); // machine -> block key of the previous row, null when it was outside a block
+  for (const r of rows) {
+    const machine = r.w.machine ?? null;
+    const key = r.g ? repoKey(r) : r.nogit !== false ? "no-repo" : null;
+    const on = heads.has(r.w.id) || others.has(r.w.id) || (key !== null && last.get(machine) === key);
+    if (on) out.add(r.w.id);
+    last.set(machine, on ? key : null);
+  }
+  return out;
+}
+
+// Unnamed git rows of one repo on the same branch would all read "master": the first keeps the
+// branch, the next get "master 2", "master 3" (Herdr numbers same-named spaces the same way).
+export function labelsFor(rows) {
+  const labels = new Map(), seen = new Map();
+  for (const r of rows) {
+    const label = rowLabel(r.w, r.g);
+    if (!r.g || r.w.named || label === r.w.name) { labels.set(r.w.id, label); continue; }
+    const k = `${repoKey(r)}|${label}`;
+    const n = (seen.get(k) ?? 0) + 1;
+    seen.set(k, n);
+    labels.set(r.w.id, n === 1 ? label : `${label} ${n}`);
+  }
+  return labels;
 }
 
 const isDetached = (b) => !b || b === "(detached)";
 const branchName = (b) => (isDetached(b) ? "detached" : b);
 
-// A row's label: a name someone gave it, else a worktree's branch (the repo is in the heading),
-// else Herdr's own name (the repo for a main checkout, the folder outside git; a detached worktree too,
+// A row's label: a name someone gave it, else its branch (the repo is in the heading, so the
+// row never repeats it), else Herdr's own name (the folder outside git; a detached HEAD too,
 // so two of them stay apart).
 export function rowLabel(w, g) {
-  return !w.named && g?.linked && !isDetached(g.branch) ? g.branch : w.name;
+  return !w.named && g && !isDetached(g.branch) ? g.branch : w.name;
 }
 
-// second line: the branch under the worktree name, when it says something new.
+// What a space row is: its folder is the repo's main checkout, a linked worktree, or outside git.
+export const spaceKind = (g) => (!g ? "plain" : g.linked ? "worktree" : "main");
+
+// A repo heading's text: the name picked for it (repo.names), else its folder's name.
+export const repoLabel = (g, names) => (names?.[g.repo] || g.name);
+
+// second line: the branch under the label, when it is not main/master and the label doesn't already say it.
 export function branchOf(r) {
   if (!r.g) return null;
   const b = branchName(r.g.branch);
   if (isDetached(r.g.branch)) return r.w.name.toLowerCase() === b ? null : b;
-  if (b === "master" || b === "main") return null;
+  if (b === "master" || b === "main") return null; // the gray folder mark says "main checkout on its main branch"
   const name = r.w.name.toLowerCase();
   const label = name.replace(/^\p{Extended_Pictographic}\uFE0F?\s*/u, "");
   return b.toLowerCase() === name || b.toLowerCase() === label ? null : b;

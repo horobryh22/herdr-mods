@@ -1,15 +1,16 @@
 import { View, div, image } from "gpui-kit";
 import { h_flex, v_flex, ScrollHandle } from "gpui-base";
-import { agents, checking, keys, layout, layoutOptions, nextCommand, openOverlay, props, run, setBadge, setShared, spaces, theme, updates, window } from "herdr";
+import { agents, checking, keys, layout, layoutOptions, nextCommand, openOverlay, props, run, setBadge, spaces, theme, updates, window } from "herdr";
 import { AgentList, groupedBySpace } from "./agents.js";
 import { SidebarMenu, formatShortcut, icon } from "./menus.js";
-import { SpaceList, orderMode } from "./spaces.js";
-import { ORDERS } from "./tree.js"; // ours
+import { RepoNamePrompt } from "./repo-name.js"; // ours
+import { SpaceList } from "./spaces.js";
 import { SIDEBAR, DEFAULT_SIDEBAR_WIDTH, expanded, findNode, sidebarMode, rememberWidth, toggleSidebar } from "./sidebar.js";
 
 export default class SheetSide extends View {
   init(_props, cx) {
     const options = props();
+    if (options?.rename === "repo") { this.menu = new RepoNamePrompt(options, cx); return; } // ours
     if (options?.menu) { this.menu = new SidebarMenu(options, cx); return; }
     this.part = options?.part ?? "spaces";
     const persist = !checking();
@@ -129,9 +130,7 @@ export default class SheetSide extends View {
       .when(searchRow, el => el.child(h_flex().flex_none().px(8).child(this.search(t, mac, width))))
       .child(this.heading(t, narrow ? "" : "Spaces").mt(1).mx(narrow ? 0 : 8)
         .when(narrow, el => el.justify_center().px(0))
-        .child(h_flex().gap(2).items_center() // ours: the order button next to +
-          .when(!narrow, el => el.child(this.orderButton(t)))
-          .child(this.button(t, "sheet-new-space", "plus", "New space", () => run("space.new")))))
+        .child(this.button(t, "sheet-new-space", "plus", "New space", () => run("space.new"))))
       .child(v_flex().id("sheet-spaces").flex_1().min_h(0).px(narrow ? 0 : 8)
         .overflow_y_scrollbar().mode("hover").track_scroll(this.scroll)
         .on_size_change((_size, cx) => {
@@ -162,16 +161,6 @@ export default class SheetSide extends View {
     if (count === this.badge) return;
     this.badge = count;
     setBadge(count ? String(count) : null);
-  }
-
-  // ours: cycles the order spaces are drawn in; lit when it isn't the manual one.
-  orderButton(t) {
-    const mode = orderMode();
-    const names = { manual: "Manual", attention: "Needs you first", status: "By status" };
-    const next = ORDERS[(ORDERS.indexOf(mode) + 1) % ORDERS.length];
-    return this.button(t, "sheet-space-order", "arrow-down-wide-narrow", `Order: ${names[mode]} (click: ${names[next]})`,
-      (_e, cx) => { setShared("spaces.order", next); cx.notify(); })
-      .when(mode !== "manual", el => el.text_color(t.accent).bg(`${String(t.accent).slice(0, 7)}26`));
   }
 
   agentList(t, narrow) {

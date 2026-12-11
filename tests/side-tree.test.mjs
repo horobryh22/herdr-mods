@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { agentTree, repoHeads, reposWithWorktrees, topStatus } from "../side-tree/mods/side-tree/tree.js";
+import { agentTree, repoHeads, topStatus } from "../side-tree/mods/side-tree/tree.js";
 
 const agent = (address, space, status, extra = {}) => ({ address, space, status, tab_index: 0, seq: 0, ...extra });
 
@@ -41,7 +41,6 @@ test("repo headings open each run of one repo; worktrees and non-git spaces get 
     { w: { id: "e" }, g: g("r2"), tree: false },
   ];
   assert.deepEqual([...repoHeads(rows)], ["a", "c", "e"]);
-  assert.deepEqual([...reposWithWorktrees(rows)], ["|r1"]);
 });
 
 test("top status picks the most urgent", () => {
@@ -63,7 +62,7 @@ test("the same repo path on two machines is two groups", () => {
 test("branch line shows only what the name does not say", async () => {
   const { branchOf } = await import("../side-tree/mods/side-tree/tree.js");
   assert.equal(branchOf({ w: { name: "fix" }, g: { branch: "fix" } }), null);
-  assert.equal(branchOf({ w: { name: "api" }, g: { branch: "main" } }), null);
+  assert.equal(branchOf({ w: { name: "api" }, g: { branch: "main" } }), null); // the gray folder says it
   assert.equal(branchOf({ w: { name: "api" }, g: { branch: "feature/x" } }), "feature/x");
   assert.equal(branchOf({ w: { name: "~" }, g: null }), null);
 });
@@ -96,16 +95,16 @@ test("agent state ignores a done helper and picks up a blocked grandchild", () =
 test("worktree repos are per machine", () => {
   const g = (linked) => ({ repo: "r", name: "r", linked });
   const rows = [{ w: { id: "a", machine: "mini" }, g: g(true), tree: true }];
-  assert.deepEqual([...reposWithWorktrees(rows)], ["mini|r"]);
 });
 
-test("row label: a worktree nobody named shows its branch; everything else keeps its name", async () => {
+test("row label: a git space nobody named shows its branch, never the repo's name", async () => {
   const { rowLabel } = await import("../side-tree/mods/side-tree/tree.js");
   const wt = { linked: true, branch: "feature/x" };
   assert.equal(rowLabel({ name: "shop", named: false }, wt), "feature/x");
   assert.equal(rowLabel({ name: "shop-bisect", named: false }, { linked: true, branch: "(detached)" }), "shop-bisect");
   assert.equal(rowLabel({ name: "review", named: true }, wt), "review");
-  assert.equal(rowLabel({ name: "shop", named: false }, { linked: false, branch: "master" }), "shop");
+  assert.equal(rowLabel({ name: "shop", named: false }, { linked: false, branch: "master" }), "master");
+  assert.equal(rowLabel({ name: "seo-tests", named: true }, { linked: false, branch: "master" }), "seo-tests");
   assert.equal(rowLabel({ name: "~", named: false }, null), "~");
 });
 
@@ -115,25 +114,50 @@ test("branch line: git's (detached) reads as detached", async () => {
   assert.equal(branchOf({ w: { name: "detached" }, g: { branch: "(detached)" } }), null);
 });
 
-test("an Other heading opens each run of non-git spaces after a repo, per machine", async () => {
+test("a No repo heading opens each run of non-git spaces once the machine shows a repo", async () => {
   const { otherHeads } = await import("../side-tree/mods/side-tree/tree.js");
   const r = (id, repo, machine = null) => ({ w: { id, machine }, g: repo ? { repo } : null, tree: false });
   const rows = [r("home", null), r("a", "x"), r("b", null), r("c", null), r("d", "y"), r("e", null), r("f", null, "box"), r("g", "z", "box"), r("h", null, "box")];
-  assert.deepEqual([...otherHeads(rows)], ["b", "e", "h"]);
-  assert.deepEqual([...otherHeads([r("a", "x"), r("k", null, "lab")])], []);
+  assert.deepEqual([...otherHeads(rows)], ["home", "b", "e", "f", "h"]);
+  assert.deepEqual([...otherHeads([r("a", "x"), r("k", null, "lab")])], []); // lab shows no repo
+  assert.deepEqual([...otherHeads([r("k", null), r("l", null)])], []); // no repos at all: no heading
   // Machines are drawn apart: the row above on screen is the last one of the same machine.
   assert.deepEqual([...otherHeads([r("a", "x"), r("m", "y", "box"), r("b", null)])], ["b"]);
 });
 
-test("a row whose git check is still pending gets no Other heading", async () => {
+test("a row whose git check is still pending gets no No repo heading", async () => {
   const { otherHeads } = await import("../side-tree/mods/side-tree/tree.js");
   const rows = [{ w: { id: "a" }, g: { repo: "x" } }, { w: { id: "p" }, g: null, nogit: false }, { w: { id: "n" }, g: null, nogit: true }];
-  assert.deepEqual([...otherHeads(rows)], []);
-  assert.deepEqual([...otherHeads([rows[0], rows[2]])], ["n"]);
+  assert.deepEqual([...otherHeads(rows)], ["n"]);
+  assert.deepEqual([...otherHeads([rows[0], rows[1]])], []);
 });
 
 test("a branch literally named detached is a branch", async () => {
   const { rowLabel, branchOf } = await import("../side-tree/mods/side-tree/tree.js");
   assert.equal(rowLabel({ name: "shop", named: false }, { linked: true, branch: "detached" }), "detached");
   assert.equal(branchOf({ w: { name: "api" }, g: { branch: "detached" } }), "detached");
+});
+
+test("guide line: rows in a heading's block, per machine; pending and repo-less machines stay out", async () => {
+  const { guidedRows, repoHeads, otherHeads } = await import("../side-tree/mods/side-tree/tree.js");
+  const r = (id, repo, machine = null, nogit = true) => ({ w: { id, machine }, g: repo ? { repo } : null, nogit, tree: false });
+  const rows = [r("a", "x"), r("b", "x"), r("p", null, null, false), r("n", null), r("m", null), r("k", null, "box")];
+  const guided = guidedRows(rows, repoHeads(rows), otherHeads(rows));
+  assert.deepEqual([...guided], ["a", "b", "n", "m"]); // p pending, box has no repo
+});
+
+test("labels: unnamed rows of one repo on one branch get numbered; named and other repos don't", async () => {
+  const { labelsFor } = await import("../side-tree/mods/side-tree/tree.js");
+  const r = (id, name, repo, branch, named = false) => ({ w: { id, name, named, machine: null }, g: repo ? { repo, branch, linked: false } : null });
+  const labels = labelsFor([r("a", "shop", "s", "master"), r("b", "shop 2", "s", "master"), r("c", "review", "s", "master", true), r("d", "api", "a", "master"), r("e", "~", null)]);
+  assert.deepEqual([...labels.values()], ["master", "master 2", "review", "master", "~"]);
+});
+
+test("space kind and project label", async () => {
+  const { spaceKind, repoLabel } = await import("../side-tree/mods/side-tree/tree.js");
+  assert.equal(spaceKind(null), "plain");
+  assert.equal(spaceKind({ linked: false }), "main");
+  assert.equal(spaceKind({ linked: true }), "worktree");
+  assert.equal(repoLabel({ repo: "k", name: "shop" }, {}), "shop");
+  assert.equal(repoLabel({ repo: "k", name: "shop" }, { k: "Shop" }), "Shop");
 });
