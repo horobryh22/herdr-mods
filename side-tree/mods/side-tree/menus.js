@@ -1,7 +1,7 @@
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex, ScrollHandle } from "gpui-base";
-import { closeOverlay, exec, keys, machines, notify, openOverlay, panes, pickFiles, props, run, setShared, shared, spaces, window } from "herdr";
-import { coreMachines, DEFAULT_COLOR, PALETTE, markFill, place, copyIcon, iconMode } from "./spaces.js";
+import { closeOverlay, exec, keys, machines, openOverlay, panes, props, run, setShared, shared, spaces, window } from "herdr";
+import { coreMachines, DEFAULT_COLOR, PALETTE, markFill, place, iconMode } from "./spaces.js";
 
 export function formatShortcut(keys, mac) {
   const labels = mac
@@ -49,6 +49,9 @@ export function formatShortcut(keys, mac) {
     return [...Object.keys(labels).filter(mod => held.has(mod)).map(mod => labels[mod]), label].join(mac ? "" : " ");
   }).join(", ");
 }
+
+// ours: what repo.icons holds for a repo: a cached image, "" (removed: the monogram) or undefined (the repo's logo).
+const iconOf = (repo) => (shared("repo.icons") ?? {})[repo];
 
 export function icon(name, size) {
   return svg(`mods/side-tree/icons/${name}.svg`).size(size).flex_none();
@@ -130,7 +133,7 @@ export class SidebarMenu {
       { label: "Color", icon: "circle-check", action: () => { this.colors = !this.colors; this.colorAt = -1; } },
       // ours: a picked image for the repo's heading (this computer's files), kept in repo.icons.
       ...(this.repo && iconMode() !== "off" ? [{ label: "Project icon…", icon: "image", action: () => this.pickIcon() }] : []),
-      ...(this.repo && shared("repo.icons")?.[this.repo] ? [{ label: "Reset project icon", icon: "rotate-ccw", action: () => this.setIcon(null) }] : []),
+      ...(this.repo ? this.iconItems(this.repo) : []),
       { ...command("Close", "x", "space.close"), separated: true },
     ];
   }
@@ -151,24 +154,32 @@ export class SidebarMenu {
         closeOverlay(props().overlay);
       } }] : []),
       ...(iconMode() !== "off" ? [{ label: "Project icon…", icon: "image", action: () => this.pickIcon() }] : []),
-      ...(shared("repo.icons")?.[repo] ? [{ label: "Reset project icon", icon: "rotate-ccw", action: () => this.setIcon(null) }] : []),
+      ...this.iconItems(repo),
     ];
   }
 
+  // ours: Remove when an image shows (picked, or the repo's logo); Reset only when it brings the logo back,
+  // without a logo both would end on the monogram.
+  iconItems(repo) {
+    if (iconMode() === "off") return [];
+    const picked = iconOf(repo);
+    const logo = (this.options.logos ?? []).includes(repo);
+    return [
+      ...(picked || (picked === undefined && logo) ? [{ label: "Remove project icon", icon: "x", action: () => this.setIcon("", repo) }] : []),
+      ...(picked !== undefined && logo ? [{ label: "Reset project icon", icon: "rotate-ccw", action: () => this.setIcon(null, repo) }] : []),
+    ];
+  }
+
+  // ours: the picker runs in its own dialog (repo-icon.js); this popup closes now and would cancel it.
   pickIcon() {
     const repo = this.repo;
     closeOverlay(props().overlay);
-    pickFiles({ prompt: "Use as icon" }).then(async (files) => {
-      if (!files?.[0]) return;
-      const path = await copyIcon([files[0]], "/");
-      if (path) this.setIcon(path, repo);
-      else notify({ title: "Can't use that file as an icon", body: "Pick an SVG, PNG, JPEG, WebP or ICO up to 512 KB.", level: "warning" });
-    }).catch(() => {});
+    openOverlay({ mod: "side-tree", kind: "dialog", width: 360, height: 120, props: { icon: "repo", repo } });
   }
 
   setIcon(path, repo = this.repo) {
     const icons = { ...(shared("repo.icons") ?? {}) };
-    if (path) icons[repo] = path; else delete icons[repo];
+    if (path === null) delete icons[repo]; else icons[repo] = path; // ours: "" = no image, the monogram
     setShared("repo.icons", icons);
     closeOverlay(props().overlay);
   }

@@ -449,7 +449,12 @@ export class SpaceList {
     this.menuAt = Date.now();
     if (this.cardFor) this.cardFor = null;
     cx?.notify();
-    openOverlay({ mod: "side-tree", kind: "popup", width: 216, height: 320, props: { menu: "space", space: w.id } });
+    openOverlay({ mod: "side-tree", kind: "popup", width: 216, height: 320, props: { menu: "space", space: w.id, logos: this.logos() } });
+  }
+
+  // ours: repos whose own logo was found, so the menus offer Reset project icon only where it changes something.
+  logos() {
+    return Object.keys(this.icons).filter((repo) => this.icons[repo]);
   }
 
   // ours: the project heading's menu (name and icon of the repo, kept by this mod).
@@ -458,7 +463,7 @@ export class SpaceList {
     this.menuAt = Date.now();
     if (this.cardFor) this.cardFor = null;
     cx?.notify();
-    openOverlay({ mod: "side-tree", kind: "popup", width: 216, height: 160, props: { menu: "repo", space: w.id, repo: g.repo, name: g.name } });
+    openOverlay({ mod: "side-tree", kind: "popup", width: 216, height: 160, props: { menu: "repo", space: w.id, repo: g.repo, name: g.name, logos: this.logos() } });
   }
 
   orderingDue(now, ms) {
