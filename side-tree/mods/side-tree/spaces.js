@@ -33,6 +33,7 @@ function spaceLocations(sp, ps) {
   return { spaceByTab, locations };
 }
 const RAIL_CELL = 32;
+const MENU_HOLD = 10000; // ours: longest a space menu holds the status order
 // A space's name and its git tail never shrink below this, so a short one ("api")
 // stays readable instead of turning into an ellipsis next to a long branch.
 const SIDE_MIN = 48;
@@ -157,6 +158,7 @@ export class SpaceList {
     this.shown = new Set(spaces().map((s) => s.id));
     this.born = {};
     this.pressed = null;
+    this.menuFor = null; // ours: the space whose menu was opened last
     this.over = null;
     this.activeAt = -1; // the active space's place among the list's children (headers and rows), -1 when not drawn
     this.machines = [];
@@ -438,7 +440,13 @@ export class SpaceList {
     });
   }
 
-  menu(w) {
+  menu(w, cx) {
+    // ours: the menu closes the card; that row opens none for MENU_HOLD or until a press. Herdr tells a mod
+    // nothing when a popup closes, so the status order holds for MENU_HOLD at most (or until a press, or the space goes).
+    this.menuFor = w.id;
+    this.menuAt = Date.now();
+    if (this.cardFor) this.cardFor = null;
+    cx?.notify();
     openOverlay({ mod: "side-tree", kind: "popup", width: 216, height: 320, props: { menu: "space", space: w.id } });
   }
 
@@ -504,7 +512,8 @@ export class SpaceList {
     if (this.orderMode !== "manual") {
       const states = spaceStates();
       ({ rows, raised } = orderGroups(rows, (id) => states.get(id) ?? null, this.orderMode));
-      if (this.hovering && this.lastOrder) rows = holdOrder(rows, this.lastOrder);
+      const menuUp = this.menuFor && Date.now() - this.menuAt < MENU_HOLD && sp.some((s) => s.id === this.menuFor); // ours
+      if ((this.hovering || menuUp) && this.lastOrder) rows = holdOrder(rows, this.lastOrder); // ours: menuUp
     }
     this.lastOrder = rows.map((r) => r.w.id);
     const fromIndex = this.pressed === null ? -1 : sp.findIndex(s => s.id === this.pressed);
@@ -653,11 +662,12 @@ export class SpaceList {
       .on_mouse_down("left", (_e, cx) => {
         this.pressed = w.id;
         this.over = w.id;
-        if (this.cardFor) { this.cardFor = null; cx.notify(); } // ours: no card over a drag
+        this.menuFor = null; // ours: no card over a drag (row() hides it while pressed), back on release
+        if (this.cardFor) cx.notify();
       })
       // ours: with the tree the drop target is the whole group (treeGroup applies dropZone).
       .when(!ctx, (el) => this.dropZone(el, w, sp))
-      .on_mouse_down("right", () => this.menu(w))
+      .on_mouse_down("right", (_e, cx) => this.menu(w, cx)) // ours: cx
       .child(
         h_flex()
           .gap(9)
@@ -676,11 +686,14 @@ export class SpaceList {
       )
       .when(Boolean(branch), (el) => el.child(branchLine(t, branch, tree ? 44 : 24)));
     // ours: a card with the space's details while the pointer rests on its row (not while dragging).
-    if (!ctx || this.pressed !== null) return el;
-    const hovered = this.cardFor === w.id;
+    if (!ctx) return el;
+    // ours: the card wrapper stays while pressed or under a menu, only its content goes, so the tree keeps its shape.
+    const menuHere = this.menuFor === w.id && Date.now() - this.menuAt < MENU_HOLD;
+    const hovered = this.cardFor === w.id && this.pressed === null && !menuHere;
     // Set on enter only: clearing it on leave would empty the card as the pointer crosses onto it.
     return withCard(el.on_hover((on, cx) => {
-      if (on && this.cardFor !== w.id) { this.cardFor = w.id; cx.notify(); }
+      if (!on || this.pressed !== null || (this.menuFor === w.id && Date.now() - this.menuAt < MENU_HOLD)) return; // ours: no card from a drag or under its menu
+      if (this.cardFor !== w.id) { this.cardFor = w.id; cx.notify(); }
     }), w.id, hovered ? spaceCard(t, w, g, this.prFor(g), ctx, name, place(w, ctx.ps)) : null);
   }
 
@@ -723,7 +736,7 @@ export class SpaceList {
       .when(w.active, (el) => el.bg(t.selected))
       .when(!w.active, (el) => el.hover((s) => s.bg(t.hover)))
       .on_click(() => run("space.select", { id: w.id }))
-      .on_mouse_down("right", () => this.menu(w))
+      .on_mouse_down("right", (_e, cx) => this.menu(w, cx)) // ours: cx
       .tooltip(w.name)
       // The same mark as the open list (the color dot a size up), so a folded space is still recognised.
       .child(lettersOn() ? letterMark(w.name, fill, 18, 10.5)
