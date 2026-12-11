@@ -6,6 +6,7 @@ Clone of shipped `sheet-side` 0.1.21. Same parts (`props.part`: `top`, `spaces`,
 
 - One list child per space (`treeGroup`): repo heading + framed body. The scroll-to-active index (`SpaceList.activeAt`) counts direct children, so never return several children for one space.
 - Repo heading on the first non-worktree row of each run of one repo, per machine (`repoHeads`, key `machine|repo`). Every git row drops the repo name from its tail.
+- Label (`rowLabel`): `named` space name > an unnamed worktree's branch (not when detached) > Herdr's name. `linked` excludes submodules (`--git-dir` equals the common dir). Display only, never `space.rename` (it pins the name). Worktree branch icon also without an open main checkout. Non-git rows after a repo run get an `Other` heading (`otherHeads`, per machine). The card shows the label and, outside git, `place()` (pane cwd), not `w.folder`. Rail tooltips keep `w.name`.
 - Branch: second line inside the space row (clickable, part of drag) when it is not the name (emoji stripped) and not main/master; `detached` when HEAD is detached (`branchOf`). The right tail then shows only ↑↓.
 - `primary` chip on a main checkout that has worktrees nested under it.
 - Agents under their space in `agents()` order (do not sort: `seq` changes with every status). Helpers (`terminals()` with `parent`) nest under their agent with guide lines and never show at the top. `layoutOptions().helpers === "folded"` hides helpers unless one is blocked.

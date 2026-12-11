@@ -4,7 +4,7 @@ import { div, svg, image } from "gpui-kit";
 import { v_flex, h_flex, HoverCard } from "gpui-base";
 import { agents, terminals, focused, run, setAgentOrder, layoutOptions, spaces, shared } from "herdr";
 import { age, appIcon, mark, labelsFor } from "./agents.js";
-import { BREATH, agentTree, repoHeads, reposWithWorktrees, repoKey, topStatus, urgency, monogram, monogramColors, isStale, waitingLong, stateCounts, STALE_MS } from "./tree.js";
+import { BREATH, agentTree, repoHeads, otherHeads, reposWithWorktrees, repoKey, topStatus, urgency, monogram, monogramColors, isStale, waitingLong, stateCounts, STALE_MS } from "./tree.js";
 
 // Everything the rows need, read once per render of the list. Runs in the rail too,
 // so agent.next / agent.prev always follow the order the tree shows.
@@ -19,6 +19,7 @@ export function treeContext(rows, ps, sp, collapsed = false, icons = {}) {
     labels: labelsFor(list, ps, sp),
     shown: focused()?.agent,
     heads: repoHeads(rows),
+    others: otherHeads(rows), ps,
     trees: reposWithWorktrees(rows),
     foldHelpers: layoutOptions().helpers === "folded",
     folded,
@@ -110,16 +111,16 @@ export function prBadge(t, pr) {
 // ours: the card a space row opens when the pointer rests on it: where it is, its PR, its agents.
 // Built only for the row under the pointer (the card's content is part of every render).
 const STATE_WORD = { blocked: "needs you", done: "done", working: "working", idle: "idle" };
-export function spaceCard(t, w, g, pr, ctx) {
+export function spaceCard(t, w, g, pr, ctx, name = w.name, folder = w.folder) {
   const items = ctx.bySpace.get(w.id) ?? [];
   const line = (...parts) => h_flex().gap(6).items_center().min_w(0).text_color(t.muted).children(parts.filter(Boolean));
-  const where = g ? [g.name, g.branch && g.branch !== "(detached)" ? g.branch : "detached"].join(" · ") : w.folder || "~";
+  const where = g ? [g.name, g.branch && g.branch !== "(detached)" ? g.branch : "detached"].join(" · ") : folder || "~";
   const sync = g && (g.ahead || g.behind) ? [g.ahead ? `↑${g.ahead}` : "", g.behind ? `↓${g.behind}` : ""].filter(Boolean).join(" ") : "";
   const changed = Math.max(0, ...(w.tabs ?? []).map((x) => x.changed_at ?? 0), ...items.map((i) => i.agent.since ?? 0));
   return v_flex().w(280).px(11).py(9).gap(5).rounded(9).bg(t.popover ?? t.chrome).border_1().border_color(t.border).shadow_lg()
     .text_size(12).text_color(t.foreground)
     .child(h_flex().gap(6).items_center()
-      .child(div().flex_1().min_w(0).truncate().font_semibold().child(w.name))
+      .child(div().flex_1().min_w(0).truncate().font_semibold().child(name))
       .when(Boolean(w.machine), (el) => el.child(div().flex_none().text_size(11).text_color(t.dim).child(w.machine))))
     .child(line(svg("mods/side-tree/icons/git-branch.svg").size(11).flex_none(), div().flex_1().min_w(0).truncate().child(where),
       sync && div().flex_none().text_size(11).child(sync)))
@@ -173,6 +174,10 @@ const repoHeading = (t, ctx, g) => h_flex().h(24).mt(6).mb(1).px(8).gap(8).flex_
   .text_size(ctx.iconMode === "off" ? 11.5 : 12).font_medium().text_color(ctx.iconMode === "off" ? t.dim : t.muted)
   .when(ctx.iconMode !== "off", (el) => el.child(projectIcon(t, ctx, g)))
   .child(div().flex_1().min_w(0).truncate().child(g.name));
+
+// ours: spaces outside git after a repo group get their own heading, so they don't read as part of it.
+const otherHeading = (t) => h_flex().h(24).mt(6).mb(1).px(8).flex_none().items_center()
+  .text_size(11.5).font_medium().text_color(t.dim).child("Other");
 
 export const branchLine = (t, text, indent) => h_flex().h(16).pl(indent).pr(8).gap(5).flex_none().items_center()
   .text_size(11.5).text_color(t.dim)
@@ -265,7 +270,8 @@ export function treeGroup(t, r, spaceRow, ctx) {
     : body.p(3).border_1().border_color("#00000000"); // same box either way: rows don't shift
   return v_flex().id(`tree-space-${r.w.id}`).flex_none().relative()
     // Moved up by the status order because an agent in it needs you: a thin bar says why.
-    .when(Boolean(ctx.raised?.has(r.w.id)), (el) => el.child(div().absolute().left(-6).top(ctx.heads.has(r.w.id) ? 10 : 6).bottom(6).w(3).rounded(2).bg(t.blocked)))
+    .when(Boolean(ctx.raised?.has(r.w.id)), (el) => el.child(div().absolute().left(-6).top(ctx.heads.has(r.w.id) || ctx.others.has(r.w.id) ? 10 : 6).bottom(6).w(3).rounded(2).bg(t.blocked)))
     .when(ctx.heads.has(r.w.id), (el) => el.child(repoHeading(t, ctx, r.g)))
+    .when(ctx.others.has(r.w.id), (el) => el.child(otherHeading(t)))
     .child(framed.my(1).when(ctx.stale.has(r.w.id), (el) => el.opacity(0.5)));
 }

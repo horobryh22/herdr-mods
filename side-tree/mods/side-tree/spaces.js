@@ -7,7 +7,7 @@ import { div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { spaces, machines, panes, run, openOverlay, exec, hc, shared, setShared, watchFolder, window, checking, layoutOptions, appHome } from "herdr";
 import { treeContext, treeGroup, primaryChip, isPrimary, foldedMark, branchLine, foldToggle, spaceStates, prBadge, spaceCard, withCard } from "./tree-rows.js"; // ours
-import { branchOf, ICON_FILES, ORDERS, orderGroups, holdOrder, PR_FIELDS, prsByBranch, githubRepo } from "./tree.js"; // ours
+import { branchOf, rowLabel, ICON_FILES, ORDERS, orderGroups, holdOrder, PR_FIELDS, prsByBranch, githubRepo } from "./tree.js"; // ours
 
 // Where a space is now: its first terminal's live folder, else where it was made.
 // `ps`: panes(), read once by the caller (each read copies every pane).
@@ -382,7 +382,7 @@ export class SpaceList {
       // Two reads: a folder name may itself contain a newline.
       const [r, common] = await both(
         exec("git", ["rev-parse", "--path-format=absolute", "--show-toplevel"], { cwd, on }),
-        exec("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], { cwd, on }),
+        exec("git", ["rev-parse", "--path-format=absolute", "--git-common-dir", "--git-dir"], { cwd, on }), // ours: --git-dir
       );
       if (r.code !== 0 || common.code !== 0) {
         // Only git's own "no" is remembered as no repo; anything else is asked again.
@@ -393,14 +393,14 @@ export class SpaceList {
         return;
       }
       // The repo's own .git folder names it; a worktree's top differs from it.
-      const top = r.stdout.replace(/\n$/, ""), repo = common.stdout.replace(/\n$/, "");
+      const top = r.stdout.replace(/\n$/, ""), [repo, gitDir = repo] = common.stdout.trim().split("\n");
       const [branch, counts] = await both(
         exec("git", ["symbolic-ref", "-q", "HEAD"], { cwd, on }),
         exec("git", ["rev-list", "--left-right", "--count", "HEAD...@{upstream}"], { cwd, on }),
       );
       const name = repoName(repo);
       const [ahead, behind] = counts.code === 0 ? counts.stdout.trim().split(/\s+/).map(Number) : [0, 0];
-      const info = { name, branch: branch.code === 0 ? branch.stdout.trim().replace(/^refs\/heads\//, "") : "(detached)", ahead, behind, repo: JSON.stringify([on, repo]), linked: repo !== `${top}/.git`, top };
+      const info = { name, branch: branch.code === 0 ? branch.stdout.trim().replace(/^refs\/heads\//, "") : "(detached)", ahead, behind, repo: JSON.stringify([on, repo]), linked: repo !== `${top}/.git` && gitDir !== repo, top }; // ours: a submodule (own git dir under .git/modules) is not a worktree
       this.git[key] = info;
       if (!on) this.watch(repo, cx);
       // ours: a logo from the repo's files, this computer only (files elsewhere would need copying over).
@@ -628,9 +628,11 @@ export class SpaceList {
 
   row({ w, i, g, tree }, t, fill, fromIndex, sp, ctx = null) {
     const on = w.active;
-    const emoji = EMOJI.exec(w.name)?.[0];
+    const name = ctx ? rowLabel(w, g) : w.name; // ours: an unnamed worktree goes by its branch
+    const emoji = EMOJI.exec(name)?.[0];
     const letters = lettersOn();
-    const branch = ctx ? branchOf({ w: { name: emoji ? w.name.slice(emoji.length).trim() : w.name }, g }) : null; // ours: second line, part of the row
+    const branch = ctx ? branchOf({ w: { name: emoji ? name.slice(emoji.length).trim() : name }, g }) : null; // ours: second line, part of the row
+    const worktree = Boolean(tree || (ctx && g?.linked)); // ours: a worktree shows the branch icon even without its main checkout
     const el = v_flex()
       .relative()
       .id(`space-${w.id}`)
@@ -660,14 +662,15 @@ export class SpaceList {
         h_flex()
           .gap(9)
           .items_center()
-          .when(Boolean(tree), el => el.pl(22).child(svg("mods/side-tree/icons/branch.svg").size(13).flex_none().text_color(t.dim)))
-          .when(!tree && letters, el => el.child(letterMark(w.name, fill, 18, 10.5)))
-          .when(!tree && !letters, el => el.child(h_flex().w(15).flex_none().items_center().justify_center()
+          .when(worktree, el => el.when(Boolean(tree), el => el.pl(22)).child(div().id(`space-wt-${w.id}`).flex_none().tooltip(`Worktree of ${g?.name ?? "a repo"}`)
+            .child(svg("mods/side-tree/icons/branch.svg").size(13).text_color(t.dim)))) // ours: worktree icon, also for an orphan
+          .when(!worktree && letters, el => el.child(letterMark(w.name, fill, 18, 10.5))) // ours: !worktree
+          .when(!worktree && !letters, el => el.child(h_flex().w(15).flex_none().items_center().justify_center()
             .child(emoji ? div().text_size(13).child(emoji) : div().size(9).rounded(3).bg(fill))))
-          .child(div().flex_initial().min_w(SIDE_MIN).truncate().text_color(on ? t.foreground : t.muted).child(emoji && !tree ? w.name.slice(emoji.length).trimStart() : w.name))
+          .child(div().flex_initial().min_w(SIDE_MIN).truncate().text_color(on ? t.foreground : t.muted).child(emoji && !worktree ? name.slice(emoji.length).trimStart() : name)) // ours: label
           // ours: "primary" on a main checkout with worktrees; every git row sits under its repo heading, so the tail drops the repo.
           .when(isPrimary(ctx, { w, g, tree }), el => el.child(primaryChip(t)))
-          .child(g ? this.gitTail(g, tree || Boolean(ctx), w.name, t, Boolean(ctx)) : div().flex_1())
+          .child(g ? this.gitTail(g, tree || Boolean(ctx), name, t, Boolean(ctx)) : div().flex_1()) // ours: label
           .when(Boolean(ctx && this.prFor(g)), el => el.child(prBadge(t, this.prFor(g)))) // ours
           .when(Boolean(ctx), el => el.child(foldToggle(t, ctx, w.id) ?? div())), // ours
       )
@@ -678,7 +681,7 @@ export class SpaceList {
     // Set on enter only: clearing it on leave would empty the card as the pointer crosses onto it.
     return withCard(el.on_hover((on, cx) => {
       if (on && this.cardFor !== w.id) { this.cardFor = w.id; cx.notify(); }
-    }), w.id, hovered ? spaceCard(t, w, g, this.prFor(g), ctx) : null);
+    }), w.id, hovered ? spaceCard(t, w, g, this.prFor(g), ctx, name, place(w, ctx.ps)) : null);
   }
 
   // ours: drag-over and drop for a space, moved out of row() so treeGroup can put it on the group.
