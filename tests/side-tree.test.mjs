@@ -124,3 +124,16 @@ test("an Other heading opens each run of non-git spaces after a repo, per machin
   // Machines are drawn apart: the row above on screen is the last one of the same machine.
   assert.deepEqual([...otherHeads([r("a", "x"), r("m", "y", "box"), r("b", null)])], ["b"]);
 });
+
+test("a row whose git check is still pending gets no Other heading", async () => {
+  const { otherHeads } = await import("../side-tree/mods/side-tree/tree.js");
+  const rows = [{ w: { id: "a" }, g: { repo: "x" } }, { w: { id: "p" }, g: null, nogit: false }, { w: { id: "n" }, g: null, nogit: true }];
+  assert.deepEqual([...otherHeads(rows)], []);
+  assert.deepEqual([...otherHeads([rows[0], rows[2]])], ["n"]);
+});
+
+test("a branch literally named detached is a branch", async () => {
+  const { rowLabel, branchOf } = await import("../side-tree/mods/side-tree/tree.js");
+  assert.equal(rowLabel({ name: "shop", named: false }, { linked: true, branch: "detached" }), "detached");
+  assert.equal(branchOf({ w: { name: "api" }, g: { branch: "detached" } }), "detached");
+});

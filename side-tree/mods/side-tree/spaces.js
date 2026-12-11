@@ -384,7 +384,7 @@ export class SpaceList {
       // Two reads: a folder name may itself contain a newline.
       const [r, common] = await both(
         exec("git", ["rev-parse", "--path-format=absolute", "--show-toplevel"], { cwd, on }),
-        exec("git", ["rev-parse", "--path-format=absolute", "--git-common-dir", "--git-dir"], { cwd, on }), // ours: --git-dir
+        exec("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], { cwd, on }),
       );
       if (r.code !== 0 || common.code !== 0) {
         // Only git's own "no" is remembered as no repo; anything else is asked again.
@@ -395,7 +395,10 @@ export class SpaceList {
         return;
       }
       // The repo's own .git folder names it; a worktree's top differs from it.
-      const top = r.stdout.replace(/\n$/, ""), [repo, gitDir = repo] = common.stdout.trim().split("\n");
+      const top = r.stdout.replace(/\n$/, ""), repo = common.stdout.replace(/\n$/, "");
+      // ours: a linked worktree's own git dir differs from the common one; a submodule's doesn't.
+      const own = await exec("git", ["rev-parse", "--path-format=absolute", "--git-dir"], { cwd, on });
+      const gitDir = own.code === 0 ? own.stdout.replace(/\n$/, "") : repo;
       const [branch, counts] = await both(
         exec("git", ["symbolic-ref", "-q", "HEAD"], { cwd, on }),
         exec("git", ["rev-list", "--left-right", "--count", "HEAD...@{upstream}"], { cwd, on }),
@@ -463,7 +466,7 @@ export class SpaceList {
       const key = locations[i].key;
       if (!this.shown.has(w.id) && (key in this.git || now - (this.born[w.id] ??= now) > 1500))
         this.shown.add(w.id);
-      return { w, i, g: this.git[key] ?? null };
+      return { w, i, g: this.git[key] ?? null, nogit: this.git[key] === null && !this.unsure.has(key) }; // ours: nogit
     });
     const mains = new Set(list.filter((r) => r.g && !r.g.linked).map((r) => r.g.repo));
     const nested = (r) => r.g?.linked && mains.has(r.g.repo);

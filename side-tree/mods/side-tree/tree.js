@@ -66,31 +66,33 @@ export const reposWithWorktrees = (rows) => new Set(rows.filter((r) => r.tree &&
 export { repoKey };
 
 // Which space rows open the "Other" group: the first non-git row after a git row, per machine.
+// A row whose git check is pending or unsure (nogit === false) is not counted as outside git.
 export function otherHeads(rows) {
   const heads = new Set();
   const lastGit = new Map(); // machine -> was its previous row in git
   for (const r of rows) {
     const machine = r.w.machine ?? null;
-    if (!r.g && lastGit.get(machine)) heads.add(r.w.id);
+    if (!r.g && r.nogit !== false && lastGit.get(machine)) heads.add(r.w.id);
     lastGit.set(machine, Boolean(r.g));
   }
   return heads;
 }
 
-const branchName = (b) => (!b || b === "(detached)" ? "detached" : b);
+const isDetached = (b) => !b || b === "(detached)";
+const branchName = (b) => (isDetached(b) ? "detached" : b);
 
 // A row's label: a name someone gave it, else a worktree's branch (the repo is in the heading),
 // else Herdr's own name (the repo for a main checkout, the folder outside git; a detached worktree too,
 // so two of them stay apart).
 export function rowLabel(w, g) {
-  return !w.named && g?.linked && branchName(g.branch) !== "detached" ? g.branch : w.name;
+  return !w.named && g?.linked && !isDetached(g.branch) ? g.branch : w.name;
 }
 
 // second line: the branch under the worktree name, when it says something new.
 export function branchOf(r) {
   if (!r.g) return null;
   const b = branchName(r.g.branch);
-  if (b === "detached") return r.w.name.toLowerCase() === b ? null : b;
+  if (isDetached(r.g.branch)) return r.w.name.toLowerCase() === b ? null : b;
   if (b === "master" || b === "main") return null;
   const name = r.w.name.toLowerCase();
   const label = name.replace(/^\p{Extended_Pictographic}\uFE0F?\s*/u, "");
