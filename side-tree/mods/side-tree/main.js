@@ -4,6 +4,7 @@ import { agents, checking, keys, layout, layoutOptions, nextCommand, openOverlay
 import { AgentList, groupedBySpace } from "./agents.js";
 import { SidebarMenu, formatShortcut, icon } from "./menus.js";
 import { RepoNamePrompt } from "./repo-name.js"; // ours
+import { RepoIconPicker } from "./repo-icon.js"; // ours
 import { SpaceList } from "./spaces.js";
 import { SIDEBAR, DEFAULT_SIDEBAR_WIDTH, expanded, findNode, sidebarMode, rememberWidth, toggleSidebar } from "./sidebar.js";
 
@@ -11,6 +12,7 @@ export default class SheetSide extends View {
   init(_props, cx) {
     const options = props();
     if (options?.rename === "repo") { this.menu = new RepoNamePrompt(options, cx); return; } // ours
+    if (options?.icon === "repo") { this.menu = new RepoIconPicker(options, cx); return; } // ours
     if (options?.menu) { this.menu = new SidebarMenu(options, cx); return; }
     this.part = options?.part ?? "spaces";
     const persist = !checking();
