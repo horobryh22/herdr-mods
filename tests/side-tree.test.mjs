@@ -98,3 +98,42 @@ test("worktree repos are per machine", () => {
   const rows = [{ w: { id: "a", machine: "mini" }, g: g(true), tree: true }];
   assert.deepEqual([...reposWithWorktrees(rows)], ["mini|r"]);
 });
+
+test("row label: a worktree nobody named shows its branch; everything else keeps its name", async () => {
+  const { rowLabel } = await import("../side-tree/mods/side-tree/tree.js");
+  const wt = { linked: true, branch: "feature/x" };
+  assert.equal(rowLabel({ name: "shop", named: false }, wt), "feature/x");
+  assert.equal(rowLabel({ name: "shop-bisect", named: false }, { linked: true, branch: "(detached)" }), "shop-bisect");
+  assert.equal(rowLabel({ name: "review", named: true }, wt), "review");
+  assert.equal(rowLabel({ name: "shop", named: false }, { linked: false, branch: "master" }), "shop");
+  assert.equal(rowLabel({ name: "~", named: false }, null), "~");
+});
+
+test("branch line: git's (detached) reads as detached", async () => {
+  const { branchOf } = await import("../side-tree/mods/side-tree/tree.js");
+  assert.equal(branchOf({ w: { name: "x" }, g: { branch: "(detached)" } }), "detached");
+  assert.equal(branchOf({ w: { name: "detached" }, g: { branch: "(detached)" } }), null);
+});
+
+test("an Other heading opens each run of non-git spaces after a repo, per machine", async () => {
+  const { otherHeads } = await import("../side-tree/mods/side-tree/tree.js");
+  const r = (id, repo, machine = null) => ({ w: { id, machine }, g: repo ? { repo } : null, tree: false });
+  const rows = [r("home", null), r("a", "x"), r("b", null), r("c", null), r("d", "y"), r("e", null), r("f", null, "box"), r("g", "z", "box"), r("h", null, "box")];
+  assert.deepEqual([...otherHeads(rows)], ["b", "e", "h"]);
+  assert.deepEqual([...otherHeads([r("a", "x"), r("k", null, "lab")])], []);
+  // Machines are drawn apart: the row above on screen is the last one of the same machine.
+  assert.deepEqual([...otherHeads([r("a", "x"), r("m", "y", "box"), r("b", null)])], ["b"]);
+});
+
+test("a row whose git check is still pending gets no Other heading", async () => {
+  const { otherHeads } = await import("../side-tree/mods/side-tree/tree.js");
+  const rows = [{ w: { id: "a" }, g: { repo: "x" } }, { w: { id: "p" }, g: null, nogit: false }, { w: { id: "n" }, g: null, nogit: true }];
+  assert.deepEqual([...otherHeads(rows)], []);
+  assert.deepEqual([...otherHeads([rows[0], rows[2]])], ["n"]);
+});
+
+test("a branch literally named detached is a branch", async () => {
+  const { rowLabel, branchOf } = await import("../side-tree/mods/side-tree/tree.js");
+  assert.equal(rowLabel({ name: "shop", named: false }, { linked: true, branch: "detached" }), "detached");
+  assert.equal(branchOf({ w: { name: "api" }, g: { branch: "detached" } }), "detached");
+});

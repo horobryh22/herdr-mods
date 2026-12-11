@@ -7,7 +7,7 @@ import { div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { spaces, machines, panes, run, openOverlay, exec, hc, shared, setShared, watchFolder, window, checking, layoutOptions, appHome } from "herdr";
 import { treeContext, treeGroup, primaryChip, isPrimary, foldedMark, branchLine, foldToggle, spaceStates, prBadge, spaceCard, withCard } from "./tree-rows.js"; // ours
-import { branchOf, ICON_FILES, ORDERS, orderGroups, holdOrder, PR_FIELDS, prsByBranch, githubRepo } from "./tree.js"; // ours
+import { branchOf, rowLabel, ICON_FILES, ORDERS, orderGroups, holdOrder, PR_FIELDS, prsByBranch, githubRepo } from "./tree.js"; // ours
 
 // Where a space is now: its first terminal's live folder, else where it was made.
 // `ps`: panes(), read once by the caller (each read copies every pane).
@@ -33,6 +33,7 @@ function spaceLocations(sp, ps) {
   return { spaceByTab, locations };
 }
 const RAIL_CELL = 32;
+const MENU_HOLD = 10000; // ours: longest a space menu holds the status order
 // A space's name and its git tail never shrink below this, so a short one ("api")
 // stays readable instead of turning into an ellipsis next to a long branch.
 const SIDE_MIN = 48;
@@ -157,6 +158,7 @@ export class SpaceList {
     this.shown = new Set(spaces().map((s) => s.id));
     this.born = {};
     this.pressed = null;
+    this.menuFor = null; // ours: the space whose menu was opened last
     this.over = null;
     this.activeAt = -1; // the active space's place among the list's children (headers and rows), -1 when not drawn
     this.machines = [];
@@ -394,13 +396,16 @@ export class SpaceList {
       }
       // The repo's own .git folder names it; a worktree's top differs from it.
       const top = r.stdout.replace(/\n$/, ""), repo = common.stdout.replace(/\n$/, "");
+      // ours: a linked worktree's own git dir differs from the common one; a submodule's doesn't.
+      const own = await exec("git", ["rev-parse", "--path-format=absolute", "--git-dir"], { cwd, on });
+      const gitDir = own.code === 0 ? own.stdout.replace(/\n$/, "") : repo;
       const [branch, counts] = await both(
         exec("git", ["symbolic-ref", "-q", "HEAD"], { cwd, on }),
         exec("git", ["rev-list", "--left-right", "--count", "HEAD...@{upstream}"], { cwd, on }),
       );
       const name = repoName(repo);
       const [ahead, behind] = counts.code === 0 ? counts.stdout.trim().split(/\s+/).map(Number) : [0, 0];
-      const info = { name, branch: branch.code === 0 ? branch.stdout.trim().replace(/^refs\/heads\//, "") : "(detached)", ahead, behind, repo: JSON.stringify([on, repo]), linked: repo !== `${top}/.git`, top };
+      const info = { name, branch: branch.code === 0 ? branch.stdout.trim().replace(/^refs\/heads\//, "") : "(detached)", ahead, behind, repo: JSON.stringify([on, repo]), linked: repo !== `${top}/.git` && gitDir !== repo, top }; // ours: a submodule (own git dir under .git/modules) is not a worktree
       this.git[key] = info;
       if (!on) this.watch(repo, cx);
       // ours: a logo from the repo's files, this computer only (files elsewhere would need copying over).
@@ -438,7 +443,13 @@ export class SpaceList {
     });
   }
 
-  menu(w) {
+  menu(w, cx) {
+    // ours: the menu closes the card; that row opens none for MENU_HOLD or until a press. Herdr tells a mod
+    // nothing when a popup closes, so the status order holds for MENU_HOLD at most (or until a press, or the space goes).
+    this.menuFor = w.id;
+    this.menuAt = Date.now();
+    if (this.cardFor) this.cardFor = null;
+    cx?.notify();
     openOverlay({ mod: "side-tree", kind: "popup", width: 216, height: 320, props: { menu: "space", space: w.id } });
   }
 
@@ -455,7 +466,7 @@ export class SpaceList {
       const key = locations[i].key;
       if (!this.shown.has(w.id) && (key in this.git || now - (this.born[w.id] ??= now) > 1500))
         this.shown.add(w.id);
-      return { w, i, g: this.git[key] ?? null };
+      return { w, i, g: this.git[key] ?? null, nogit: this.git[key] === null && !this.unsure.has(key) }; // ours: nogit
     });
     const mains = new Set(list.filter((r) => r.g && !r.g.linked).map((r) => r.g.repo));
     const nested = (r) => r.g?.linked && mains.has(r.g.repo);
@@ -504,7 +515,8 @@ export class SpaceList {
     if (this.orderMode !== "manual") {
       const states = spaceStates();
       ({ rows, raised } = orderGroups(rows, (id) => states.get(id) ?? null, this.orderMode));
-      if (this.hovering && this.lastOrder) rows = holdOrder(rows, this.lastOrder);
+      const menuUp = this.menuFor && Date.now() - this.menuAt < MENU_HOLD && sp.some((s) => s.id === this.menuFor); // ours
+      if ((this.hovering || menuUp) && this.lastOrder) rows = holdOrder(rows, this.lastOrder); // ours: menuUp
     }
     this.lastOrder = rows.map((r) => r.w.id);
     const fromIndex = this.pressed === null ? -1 : sp.findIndex(s => s.id === this.pressed);
@@ -628,9 +640,11 @@ export class SpaceList {
 
   row({ w, i, g, tree }, t, fill, fromIndex, sp, ctx = null) {
     const on = w.active;
-    const emoji = EMOJI.exec(w.name)?.[0];
+    const name = ctx ? rowLabel(w, g) : w.name; // ours: an unnamed worktree goes by its branch
+    const emoji = EMOJI.exec(name)?.[0];
     const letters = lettersOn();
-    const branch = ctx ? branchOf({ w: { name: emoji ? w.name.slice(emoji.length).trim() : w.name }, g }) : null; // ours: second line, part of the row
+    const branch = ctx ? branchOf({ w: { name: emoji ? name.slice(emoji.length).trim() : name }, g }) : null; // ours: second line, part of the row
+    const worktree = Boolean(tree || (ctx && g?.linked)); // ours: a worktree shows the branch icon even without its main checkout
     const el = v_flex()
       .relative()
       .id(`space-${w.id}`)
@@ -639,7 +653,7 @@ export class SpaceList {
       .flex_none()
       .justify_center()
       .rounded(7)
-      // ours: inside the group frame the active row needs no fill of its own.
+      // ours: inside the tree the active group's accent bar says it, so the row needs no fill.
       .when(on && !ctx, (el) => el.bg(t.selected))
       .when(!on, (el) => el.hover((s) => s.bg(t.hover)))
       .when(this.pressed === w.id && this.over !== w.id, (el) => el.opacity(0.5))
@@ -651,34 +665,39 @@ export class SpaceList {
       .on_mouse_down("left", (_e, cx) => {
         this.pressed = w.id;
         this.over = w.id;
-        if (this.cardFor) { this.cardFor = null; cx.notify(); } // ours: no card over a drag
+        this.menuFor = null; // ours: no card over a drag (row() hides it while pressed), back on release
+        if (this.cardFor) cx.notify();
       })
       // ours: with the tree the drop target is the whole group (treeGroup applies dropZone).
       .when(!ctx, (el) => this.dropZone(el, w, sp))
-      .on_mouse_down("right", () => this.menu(w))
+      .on_mouse_down("right", (_e, cx) => this.menu(w, cx)) // ours: cx
       .child(
         h_flex()
           .gap(9)
           .items_center()
-          .when(Boolean(tree), el => el.pl(22).child(svg("mods/side-tree/icons/branch.svg").size(13).flex_none().text_color(t.dim)))
-          .when(!tree && letters, el => el.child(letterMark(w.name, fill, 18, 10.5)))
-          .when(!tree && !letters, el => el.child(h_flex().w(15).flex_none().items_center().justify_center()
+          .when(worktree, el => el.when(Boolean(tree), el => el.pl(22)).child(div().id(`space-wt-${w.id}`).flex_none().tooltip(`Worktree of ${g?.name ?? "a repo"}`)
+            .child(svg("mods/side-tree/icons/branch.svg").size(13).text_color(t.dim)))) // ours: worktree icon, also for an orphan
+          .when(!worktree && letters, el => el.child(letterMark(w.name, fill, 18, 10.5))) // ours: !worktree
+          .when(!worktree && !letters, el => el.child(h_flex().w(15).flex_none().items_center().justify_center()
             .child(emoji ? div().text_size(13).child(emoji) : div().size(9).rounded(3).bg(fill))))
-          .child(div().flex_initial().min_w(SIDE_MIN).truncate().text_color(on ? t.foreground : t.muted).child(emoji && !tree ? w.name.slice(emoji.length).trimStart() : w.name))
+          .child(div().flex_initial().min_w(SIDE_MIN).truncate().text_color(on ? t.foreground : t.muted).child(emoji && !worktree ? name.slice(emoji.length).trimStart() : name)) // ours: label
           // ours: "primary" on a main checkout with worktrees; every git row sits under its repo heading, so the tail drops the repo.
           .when(isPrimary(ctx, { w, g, tree }), el => el.child(primaryChip(t)))
-          .child(g ? this.gitTail(g, tree || Boolean(ctx), w.name, t, Boolean(ctx)) : div().flex_1())
+          .child(g ? this.gitTail(g, tree || Boolean(ctx), name, t, Boolean(ctx)) : div().flex_1()) // ours: label
           .when(Boolean(ctx && this.prFor(g)), el => el.child(prBadge(t, this.prFor(g)))) // ours
           .when(Boolean(ctx), el => el.child(foldToggle(t, ctx, w.id) ?? div())), // ours
       )
       .when(Boolean(branch), (el) => el.child(branchLine(t, branch, tree ? 44 : 24)));
     // ours: a card with the space's details while the pointer rests on its row (not while dragging).
-    if (!ctx || this.pressed !== null) return el;
-    const hovered = this.cardFor === w.id;
+    if (!ctx) return el;
+    // ours: the card wrapper stays while pressed or under a menu, only its content goes, so the tree keeps its shape.
+    const menuHere = this.menuFor === w.id && Date.now() - this.menuAt < MENU_HOLD;
+    const hovered = this.cardFor === w.id && this.pressed === null && !menuHere;
     // Set on enter only: clearing it on leave would empty the card as the pointer crosses onto it.
     return withCard(el.on_hover((on, cx) => {
-      if (on && this.cardFor !== w.id) { this.cardFor = w.id; cx.notify(); }
-    }), w.id, hovered ? spaceCard(t, w, g, this.prFor(g), ctx) : null);
+      if (!on || this.pressed !== null || (this.menuFor === w.id && Date.now() - this.menuAt < MENU_HOLD)) return; // ours: no card from a drag or under its menu
+      if (this.cardFor !== w.id) { this.cardFor = w.id; cx.notify(); }
+    }), w.id, hovered ? spaceCard(t, w, g, this.prFor(g), ctx, name, place(w, ctx.ps)) : null);
   }
 
   // ours: drag-over and drop for a space, moved out of row() so treeGroup can put it on the group.
@@ -720,7 +739,7 @@ export class SpaceList {
       .when(w.active, (el) => el.bg(t.selected))
       .when(!w.active, (el) => el.hover((s) => s.bg(t.hover)))
       .on_click(() => run("space.select", { id: w.id }))
-      .on_mouse_down("right", () => this.menu(w))
+      .on_mouse_down("right", (_e, cx) => this.menu(w, cx)) // ours: cx
       .tooltip(w.name)
       // The same mark as the open list (the color dot a size up), so a folded space is still recognised.
       .child(lettersOn() ? letterMark(w.name, fill, 18, 10.5)
