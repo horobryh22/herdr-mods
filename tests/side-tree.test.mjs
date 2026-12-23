@@ -161,3 +161,16 @@ test("space kind and project label", async () => {
   assert.equal(repoLabel({ repo: "k", name: "shop" }, {}), "shop");
   assert.equal(repoLabel({ repo: "k", name: "shop" }, { k: "Shop" }), "Shop");
 });
+
+test("an agent outside its space's repo names its own folder", async () => {
+  const { strayFolder } = await import("../side-tree/mods/side-tree/tree.js");
+  const g = { top: "/Users/me/dev/shop" };
+  assert.equal(strayFolder("/Users/me/dev/shop", g), null);
+  assert.equal(strayFolder("/Users/me/dev/shop/src/", g), null);
+  assert.equal(strayFolder("/Users/me/dev/shop-api", g), "shop-api");
+  assert.equal(strayFolder("/Users/me", g), "~");
+  assert.equal(strayFolder("/home/me/", g), "~");
+  assert.equal(strayFolder("/", g), "/");
+  assert.equal(strayFolder(null, g), null);
+  assert.equal(strayFolder("/Users/me", null), null);
+});
