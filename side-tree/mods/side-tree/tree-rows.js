@@ -4,7 +4,7 @@ import { div, svg, image } from "gpui-kit";
 import { v_flex, h_flex, HoverCard } from "gpui-base";
 import { agents, terminals, focused, run, setAgentOrder, layoutOptions, spaces, shared } from "herdr";
 import { age, appIcon, mark, labelsFor } from "./agents.js";
-import { BREATH, agentTree, repoHeads, otherHeads, guidedRows, labelsFor as rowLabels, repoKey, repoLabel, topStatus, urgency, monogram, monogramColors, isStale, waitingLong, stateCounts, STALE_MS } from "./tree.js";
+import { BREATH, agentTree, repoHeads, otherHeads, guidedRows, labelsFor as rowLabels, repoKey, repoLabel, strayFolder, topStatus, urgency, monogram, monogramColors, isStale, waitingLong, stateCounts, STALE_MS } from "./tree.js";
 
 // Everything the rows need, read once per render of the list. Runs in the rail too,
 // so agent.next / agent.prev always follow the order the tree shows.
@@ -259,19 +259,23 @@ function agentTitle(a, entry) {
   return /^\d+$/.test(label) || !label ? a.program?.name || label : label;
 }
 
-function agentRow(t, item, ctx, indent) {
+function agentRow(t, item, ctx, indent, g) {
   const a = item.agent;
+  const cwd = ctx.ps.find((p) => p.pane === a.pane)?.cwd;
+  const stray = strayFolder(cwd, g);
   const state = item.state ?? a.status;
   const long = waitingLong(a.status, a.since, ctx.now); // ours: waiting on the person for a while
 
   return h_flex().id(`tree-agent-${a.address}`).h(32).pl(indent).pr(10).gap(6).rounded(7).flex_none().items_center()
     .when(a.focused, (el) => el.bg(t.selected)).hover((s) => s.bg(t.hover)).cursor_pointer()
-    .tooltip([ctx.projectOf.get(a.space), a.space_name, a.tab_name].filter(Boolean).join(" / ")) // ours: project / space / tab
+    .tooltip([ctx.projectOf.get(a.space), a.space_name, a.tab_name].filter(Boolean).join(" / ") + (stray ? ` · runs in ${shortPath(cwd)}` : "")) // ours: project / space / tab
     .on_click(() => run("pane.focus", { pane: a.pane }))
     .child(agentTile(t, a.program, state, long))
     .when(state === "blocked", (el) => el.child(mark(t, "blocked", true)))
     .child(div().flex_1().min_w(0).truncate().text_size(12.5)
       .text_color(a.status === "idle" && !a.focused ? t.muted : t.foreground).child(agentTitle(a, ctx.labels.get(a.address))))
+    .when(Boolean(stray), (el) => el.child(div().flex_none().max_w(90).truncate().px(5).rounded(4).bg(t.hover)
+      .text_size(10.5).text_color(t.muted).child(stray)))
     .child(div().w(30).flex_none().flex().justify_end().text_size(11).text_color(long ? t.blocked : t.dim)
       .when(long, (el) => el.font_medium()).child(a.since == null ? "" : age(ctx.now - a.since)));
 }
@@ -299,7 +303,7 @@ export function treeGroup(t, r, spaceRow, ctx) {
   const body = v_flex().flex_none().gap(1)
     .child(spaceRow)
     .children((ctx.folded.has(r.w.id) ? [] : items).flatMap((item) => [
-      agentRow(t, item, ctx, indent),
+      agentRow(t, item, ctx, indent, r.g),
       // The layout's "helpers folded" option hides them, unless one needs you.
       ...(ctx.foldHelpers && !item.helpers.some((h) => h.status === "blocked") ? []
         : item.helpers.map((h) => helperRow(t, item.agent.address, h, ctx, indent + 14))),

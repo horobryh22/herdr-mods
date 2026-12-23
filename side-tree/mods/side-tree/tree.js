@@ -123,6 +123,15 @@ export function rowLabel(w, g) {
 // What a space row is: its folder is the repo's main checkout, a linked worktree, or outside git.
 export const spaceKind = (g) => (!g ? "plain" : g.linked ? "worktree" : "main");
 
+// An agent working outside its space's repo: the heading names the first terminal's repo, so such a
+// row says its own folder ("~" for a home folder). null: inside the repo, or nothing to compare.
+export function strayFolder(cwd, g) {
+  if (!cwd || !g?.top) return null;
+  const at = cwd.replace(/\/+$/, "") || "/", top = g.top.replace(/\/+$/, "");
+  if (at === top || at.startsWith(`${top}/`)) return null;
+  return /^(\/(Users|home)\/[^/]+|\/root)$/.test(at) ? "~" : at.split("/").pop() || "/";
+}
+
 // A repo heading's text: the name picked for it (repo.names), else its folder's name.
 export const repoLabel = (g, names) => (names?.[g.repo] || g.name);
 
